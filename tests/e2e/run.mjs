@@ -1,0 +1,136 @@
+// Browser end-to-end checks (§9). Run after `npm run build`: node tests/e2e/run.mjs
+// Serves dist/ with vite preview, then drives Chromium with Playwright.
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+
+const PORT = 4300 + Math.floor(Math.random() * 500);
+const BASE = `http://localhost:${PORT}/`;
+const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { stdio: 'ignore' });
+const results = [];
+const check = (name, ok, info = '') => { results.push({ name, ok, info }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${info ? ` (${info})` : ''}`); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitGameplay(page, timeout = 30000) {
+  await page.waitForFunction(() => { const h = window.__heist; return !!h && h.store.state.loading === null && !!h.client.latest()?.self; }, null, { timeout });
+}
+
+const launchArgs = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'];
+
+try {
+  for (let i = 0; i < 60; i++) { try { const r = await fetch(BASE); if (r.ok) break; } catch { /* not up yet */ } await sleep(250); }
+  const browser = await chromium.launch({ args: launchArgs });
+
+  // 1. Desktop boot, movement, robbery, deposit, save persistence.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const t0 = Date.now();
+    await page.goto(`${BASE}?profile=e2e`);
+    await waitGameplay(page);
+    check('desktop boots into gameplay', true, `${Date.now() - t0} ms`);
+    const pos0 = await page.evaluate(() => { const h = window.__heist; const me = h.client.latest().players.find((p) => p.id === h.client.playerId); return [me.x, me.z]; });
+    await page.keyboard.down('KeyW');
+    await sleep(1500);
+    await page.keyboard.up('KeyW');
+    await sleep(300);
+    const pos1 = await page.evaluate(() => { const h = window.__heist; const me = h.client.latest().players.find((p) => p.id === h.client.playerId); return [me.x, me.z]; });
+    const moved = Math.hypot(pos1[0] - pos0[0], pos1[1] - pos0[1]);
+    check('keyboard movement goes through the transport', moved > 3, `${moved.toFixed(1)} m`);
+
+    const robbed = await page.evaluate(async () => {
+      const h = window.__heist;
+      const sim = h.host.sim;
+      const me = sim.players.get(h.client.playerId);
+      const target = sim.shops.find((s) => s.ownerDuo !== me.duo && s.robbedUntil <= sim.time);
+      target.vault = 2000;
+      const lot = sim.lotOf(target);
+      const until = performance.now() + 30000;
+      while (performance.now() < until && me.bag === 0) {
+        me.x = lot.registerX; me.z = lot.registerZ; me.y = 0; me.spawnProtectUntil = sim.time + 5; me.health = 100;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return me.bag;
+    });
+    check('robbery fills the money bag', robbed > 0, `$${robbed}`);
+    const banked = await page.evaluate(async () => {
+      const h = window.__heist;
+      const me = h.host.sim.players.get(h.client.playerId);
+      const before = me.bank;
+      me.x = 0; me.z = 10;
+      await new Promise((r) => setTimeout(r, 500));
+      return me.bank - before;
+    });
+    check('bag auto-deposits at the bank', banked >= robbed, `+$${banked}`);
+    await sleep(400);
+    const popupSeen = await page.evaluate(() => window.__heist.store.state.toasts.some((t) => t.text.startsWith('Deposited')));
+    check('deposit notification shown', popupSeen);
+    const bank = await page.evaluate(() => { const h = window.__heist; h.host.saveAll(); return h.host.sim.players.get(h.client.playerId).bank; });
+    await sleep(500);
+    await page.reload();
+    await waitGameplay(page);
+    const bankAfter = await page.evaluate(() => window.__heist.client.latest().self.bank);
+    check('save persists after reload', bankAfter >= bank && bank > 0, `bank ${bank} -> ${bankAfter}`);
+    const perf = await page.evaluate(() => ({ fps: window.__heist.store.state.fps, ...window.__heist.renderer.stats() }));
+    check('render stats', true, `fps ${perf.fps.toFixed(0)} (software GL), draw calls ${perf.drawCalls}, tris ${perf.triangles}`);
+    await page.screenshot({ path: 'test-results/desktop.png' });
+    check('no page errors (desktop)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // 2. Mobile emulation: touch controls from system info.
+  {
+    const ctx = await browser.newContext({ ...devices['Pixel 7'] });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${BASE}?profile=mobile`);
+    await waitGameplay(page);
+    const touch = await page.locator('.touch .tbtn.fire').count();
+    check('mobile boots with touch controls', touch === 1);
+    const tier = await page.evaluate(() => window.__heist.renderer.quality.tier);
+    check('mobile starts on low quality tier', tier === 'low', tier);
+    await page.screenshot({ path: 'test-results/mobile.png' });
+    check('no page errors (mobile)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // 3. Two-tab local co-op over BroadcastChannel.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
+    const room = `e2e${Date.now() % 100000}`;
+    const a = await ctx.newPage();
+    await a.goto(`${BASE}?coop=${room}&profile=p1&name=HostTab`);
+    await waitGameplay(a);
+    const b = await ctx.newPage();
+    await b.goto(`${BASE}?coop=${room}&profile=p2&name=GuestTab`);
+    await waitGameplay(b);
+    await sleep(1000);
+    const info = await b.evaluate(() => { const h = window.__heist; const s = h.client.latest(); const me = s.players.find((p) => p.id === h.client.playerId); const host = s.players.find((p) => p.name === 'HostTab'); return { me: me?.name, myDuo: me?.duo, hostDuo: host?.duo, humans: s.players.filter((p) => !p.bot).length, isHost: !!h.host }; });
+    check('second tab joins the host tab as a client', !info.isHost && info.humans === 2, JSON.stringify(info));
+    check('both tabs are in the same duo', info.myDuo === info.hostDuo);
+    const g0 = await a.evaluate(() => { const s = window.__heist.client.latest(); const g = s.players.find((p) => p.name === 'GuestTab'); return [g.x, g.z]; });
+    await b.bringToFront();
+    await b.keyboard.down('KeyW');
+    await sleep(1200);
+    await b.keyboard.up('KeyW');
+    await sleep(400);
+    const g1 = await a.evaluate(() => { const s = window.__heist.client.latest(); const g = s.players.find((p) => p.name === 'GuestTab'); return [g.x, g.z]; });
+    const gm = Math.hypot(g1[0] - g0[0], g1[1] - g0[1]);
+    check('host tab sees the guest tab move', gm > 2, `${gm.toFixed(1)} m`);
+    const st = await b.evaluate(() => window.__heist.client['transport'].stats());
+    check('co-op bandwidth (guest downstream)', true, `${(st.bytesIn / 1024).toFixed(0)} KB total`);
+    await ctx.close();
+  }
+  await browser.close();
+} catch (e) {
+  check('e2e run', false, String(e?.message ?? e));
+} finally {
+  server.kill();
+}
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+process.exit(failed.length ? 1 : 0);
