@@ -1,0 +1,51 @@
+/**
+ * Core simulation tuning. Units: metres, seconds, radians.
+ * Roblox reference: 1 stud ~= 0.28 m. Roblox default WalkSpeed 16 studs/s ~= 4.5 m/s; the
+ * Roblox game used a faster walk, so these values are tuned for "feels the same".
+ * SOURCE: PLACEHOLDER until Roblox scripts are extracted (P1).
+ */
+export const SIM = {
+  tickHz: 30,
+  snapshotHz: 20,
+  inputHz: 30,
+  /** Seconds of interpolation delay for remote entities on clients. */
+  interpDelay: 0.1,
+} as const;
+
+export const CHARACTER = {
+  radius: 0.45,
+  height: 1.8,
+  eyeHeight: 1.55,
+  walkSpeed: 7,
+  sprintSpeed: 11,
+  carryBagSpeedMul: 0.8,
+  accelGround: 60,
+  accelAir: 12,
+  jumpSpeed: 7.5,
+  gravity: 24,
+  stepHeight: 0.45,
+  maxHealth: 100,
+  respawnSeconds: 5,
+  spawnProtectSeconds: 5,
+  turnLerp: 14,
+} as const;
+
+export const WORLD = {
+  /** Players outside this radius are pushed back (no swimming in the MVP). */
+  playableRadius: 207,
+  killY: -20,
+} as const;
+
+export const CAMERA = {
+  distance: 6.5,
+  minDistance: 2.5,
+  maxDistance: 11,
+  vehicleDistance: 10,
+  height: 1.6,
+  shoulderOffset: 0.6,
+  minPitch: -1.2,
+  maxPitch: 0.75,
+  mouseSensitivity: 0.0026,
+  touchSensitivity: 0.006,
+  collisionPadding: 0.25,
+} as const;
