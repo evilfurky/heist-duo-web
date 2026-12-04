@@ -11,7 +11,8 @@
     "test": "vitest run",
     "e2e": "node tests/e2e/run.mjs",
     "sim:balance": "tsx scripts/balance-sim.ts",
-    "assets": "node tools/build-assets.mjs"
+    "assets": "node tools/build-assets.mjs",
+    "backend:bundle": "node scripts/bundle-backend.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

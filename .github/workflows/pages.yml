@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - name: Edge Function bundle is up to date
+        run: npm run backend:bundle && git diff --exit-code supabase/functions/_shared/game.js
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
