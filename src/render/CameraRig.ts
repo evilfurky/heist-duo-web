@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { CAMERA } from '../content/tuning';
 import { clamp } from '../sim/math';
-import type { CollisionWorld } from '../sim/world';
+import { rayBox, type Collider, type CollisionWorld } from '../sim/world';
+
+const RAY_OFFSETS: [number, number][] = [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 
 /** Third-person over-the-shoulder camera with world collision and tunable shake. */
 export class CameraRig {
@@ -11,7 +13,10 @@ export class CameraRig {
   private shakeAmp = 0;
   private current = new THREE.Vector3();
   private initialized = false;
+  private activeVolumes: Collider[] = [];
   shakeScale = 1;
+  /** How far the camera ended up from its pivot this frame (short when walls push it in). */
+  actualDistance = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, private readonly world: CollisionWorld) {}
 
@@ -31,24 +36,62 @@ export class CameraRig {
     // Camera sits behind the look direction (look dir = (sin yaw, cos yaw)).
     const back = new THREE.Vector3(-Math.sin(this.yaw) * cp, -Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
     const right = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
-    const shoulder = inVehicle ? 0 : CAMERA.shoulderOffset;
+    let shoulder = inVehicle ? 0 : CAMERA.shoulderOffset;
+    // Don't let the shoulder offset poke the ray origin into a wall.
+    const sideHit = shoulder > 0 ? this.world.raycast(pivot.x, pivot.y, pivot.z, right.x, 0, right.z, shoulder + CAMERA.cameraRadius) : Infinity;
+    if (sideHit !== Infinity) shoulder = Math.max(0, sideHit - CAMERA.cameraRadius);
     const origin = pivot.clone().addScaledVector(right, shoulder);
+    // Thick ray: centre plus four rays offset by the camera radius, so the near plane never grazes a wall.
+    const up = new THREE.Vector3().crossVectors(right, back).normalize();
+    const reach = dist + CAMERA.cameraRadius;
+    let hit = Infinity;
+    // Shop volumes block the camera only while the player is outside that shop.
+    const volumes = this.world.cameraVolumes.filter((v) => !(pivot.x > v.minX && pivot.x < v.maxX && pivot.z > v.minZ && pivot.z < v.maxZ));
+    this.activeVolumes = volumes;
+    for (const [a, b] of RAY_OFFSETS) {
+      const ox = origin.x + (right.x * a + up.x * b) * CAMERA.cameraRadius;
+      const oy = origin.y + (right.y * a + up.y * b) * CAMERA.cameraRadius;
+      const oz = origin.z + (right.z * a + up.z * b) * CAMERA.cameraRadius;
+      const t = this.world.raycast(ox, oy, oz, back.x, back.y, back.z, reach);
+      if (t < hit) hit = t;
+      for (const v of volumes) {
+        const tv = rayBox(ox, oy, oz, back.x, back.y, back.z, v.minX, v.bottom, v.minZ, v.maxX, v.top, v.maxZ);
+        if (tv >= 0 && tv < reach && tv < hit) hit = tv;
+      }
+    }
     let d = dist;
-    const hit = this.world.raycast(origin.x, origin.y, origin.z, back.x, back.y, back.z, dist + CAMERA.collisionPadding);
-    if (hit !== Infinity) d = Math.max(CAMERA.minDistance * 0.4, hit - CAMERA.collisionPadding);
+    if (hit !== Infinity) d = Math.max(CAMERA.minDistance * 0.3, hit - CAMERA.cameraRadius);
     const desired = origin.clone().addScaledVector(back, d);
     if (desired.y < 0.4) desired.y = 0.4;
+    this.pushOut(desired);
     if (!this.initialized) { this.current.copy(desired); this.initialized = true; }
     this.current.lerp(desired, 1 - Math.pow(0.0001, dt));
     // Keep collision exact (no lerping through walls).
     if (hit !== Infinity) this.current.copy(desired);
+    else this.pushOut(this.current);
     this.camera.position.copy(this.current);
+    this.actualDistance = this.current.distanceTo(origin);
     const look = origin.clone().addScaledVector(back, -10);
     this.camera.lookAt(look);
     if (this.shakeAmp > 0.001) {
       this.camera.rotation.x += (Math.random() - 0.5) * this.shakeAmp * 0.05;
       this.camera.rotation.y += (Math.random() - 0.5) * this.shakeAmp * 0.05;
       this.shakeAmp *= Math.pow(0.002, dt);
+    }
+  }
+
+  /** Moves a point out of any collider closer than the camera radius (sphere vs box). */
+  private pushOut(p: THREE.Vector3): void {
+    const r = CAMERA.cameraRadius;
+    for (let iter = 0; iter < 2; iter++) {
+      for (const c of [...this.world.query(p.x, p.z, r + 0.5), ...this.activeVolumes]) {
+        const cx = clamp(p.x, c.minX, c.maxX), cy = clamp(p.y, c.bottom, c.top), cz = clamp(p.z, c.minZ, c.maxZ);
+        const dx = p.x - cx, dy = p.y - cy, dz = p.z - cz;
+        const d = Math.hypot(dx, dy, dz);
+        if (d >= r || d < 1e-6) continue;
+        const k = (r - d) / d;
+        p.x += dx * k; p.y += dy * k; p.z += dz * k;
+      }
     }
   }
 

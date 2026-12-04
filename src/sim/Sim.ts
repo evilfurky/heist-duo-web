@@ -103,7 +103,8 @@ export class Sim {
     const shop = this.claimLot(id, spec, profile, duo);
     const spawn = this.parkingPadFor(shop.lotId);
     const lot = this.world.lots.find((l) => l.lot.id === shop.lotId);
-    const sx = lot ? lot.doorX : 0, sz = lot ? lot.doorZ : 20;
+    // Spawn a few metres out from the shop door so the camera starts with a clear view.
+    const sx = lot ? lot.doorX + (lot.approachX - lot.doorX) * 0.35 : 0, sz = lot ? lot.doorZ + (lot.approachZ - lot.doorZ) * 0.35 : 20;
     const p: PlayerState = {
       id, accountId: spec.accountId, name: spec.name, duo, isBot,
       x: sx, y: 0, z: sz, vx: 0, vy: 0, vz: 0, px: sx, py: 0, pz: sz, pyaw: 0,

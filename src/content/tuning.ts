@@ -48,4 +48,8 @@ export const CAMERA = {
   mouseSensitivity: 0.0026,
   touchSensitivity: 0.006,
   collisionPadding: 0.25,
+  /** Radius of the camera's collision sphere; keeps the near plane out of walls. */
+  cameraRadius: 0.4,
+  /** Hide your own character when the camera is pushed closer than this. */
+  hideSelfDistance: 1.4,
 } as const;

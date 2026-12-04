@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CAMERA } from '../content/tuning';
 import type { ViewState } from '../net/GameClient';
 import type { Snapshot } from '../net/protocol';
 import type { SimEvent } from '../sim/types';
@@ -126,6 +127,8 @@ export class Renderer {
         this.scene.add(c.root);
       }
       c.update(p, dt, this.camera, p.duo === myDuo, duoColor(p.duo));
+      // Hide your own character when a wall pushes the camera right up against it.
+      if (p.local) c.root.visible = p.veh >= 0 || this.rig.actualDistance === 0 || this.rig.actualDistance >= CAMERA.hideSelfDistance;
     }
     for (const [id, c] of this.chars) if (!seen.has(id)) { this.scene.remove(c.root); c.dispose(); this.chars.delete(id); }
 

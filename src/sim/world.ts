@@ -17,6 +17,9 @@ export interface LotGeometry {
 const SHOP_SIZE = 12;
 const WALL = 0.6;
 const SHOP_WALL_H = 6;
+/** Shop models are fitted up to 13 m wide on a 12 m lot, and stand up to about 9 m tall. */
+const SHOP_VISUAL_OVERHANG = 0.5;
+const SHOP_CAMERA_TOP = 9;
 export const REGISTER_RADIUS = 1.8;
 const CELL = 16;
 
@@ -59,6 +62,11 @@ export function rotateLocal(x: number, z: number, f: Facing): [number, number] {
 export class CollisionWorld {
   readonly colliders: Collider[] = [];
   readonly lots: LotGeometry[] = [];
+  /**
+   * Camera-only volumes: each shop's whole visual box. The fronts are open for walking, so without
+   * these the third-person camera can swing through the open front into a shop's interior.
+   */
+  readonly cameraVolumes: Collider[] = [];
   readonly pads: PadDef[];
   private readonly grid = new Map<string, number[]>();
 
@@ -74,6 +82,8 @@ export class CollisionWorld {
     }
     for (const lot of map.lots) {
       shopWalls(lot).forEach((c) => this.add(c));
+      const v = SHOP_SIZE / 2 + SHOP_VISUAL_OVERHANG;
+      this.cameraVolumes.push({ minX: lot.x - v, maxX: lot.x + v, minZ: lot.z - v, maxZ: lot.z + v, bottom: 0, top: SHOP_CAMERA_TOP });
       const f = facingDir(lot.facing);
       const h = SHOP_SIZE / 2;
       this.lots.push({
