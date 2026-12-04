@@ -49,7 +49,7 @@ export class Tutorial {
     if (this.step === 0) {
       if (this.lastPos) this.moved += Math.hypot(me.x - this.lastPos.x, me.z - this.lastPos.z);
       this.lastPos = { x: me.x, z: me.z };
-      if (this.moved > 12) this.advance(1);
+      if (this.moved > 5) this.advance(1);
     }
     if (this.step === 1) {
       const t = this.nearestEnemyShop(snap);

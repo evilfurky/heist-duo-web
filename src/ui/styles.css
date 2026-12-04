@@ -133,3 +133,10 @@ kbd { background: rgba(255,255,255,.18); border-radius: 5px; padding: 0 .35em; f
 .hud.touch-on .hotbar { left: auto; right: calc(16px + var(--safe-r)); transform: none; bottom: calc(14px + var(--safe-b)); }
 .hud.touch-on .corner-buttons { top: calc(96px + var(--safe-t)); bottom: auto; }
 .hud.touch-on .killfeed { top: calc(140px + var(--safe-t)); }
+
+/* P9 */
+.shop-card { position: absolute; left: 50%; bottom: calc(160px + var(--safe-b)); transform: translateX(-50%); background: rgba(20, 24, 32, 0.8); border-radius: 12px; padding: 6px 14px; text-align: center; display: flex; flex-direction: column; gap: 2px; pointer-events: none; border-left: 5px solid var(--c-red, #ff3b3b); max-width: 86vw; }
+.shop-card.mine { border-left-color: #34d27b; } .shop-card.ally { border-left-color: #3d8bff; }
+.shop-card span { font-size: 0.85em; color: #dfe6ef; } .shop-card small { font-size: 0.8em; color: #ffd23f; }
+.bindings button.kbd { font: inherit; font-size: 0.85em; background: #2a3242; color: #fff; border: 1px solid #4a5568; border-radius: 6px; padding: 2px 8px; cursor: pointer; min-width: 70px; }
+.bindings button.kbd.listening { background: #ffd23f; color: #3a2500; }

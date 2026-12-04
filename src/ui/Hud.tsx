@@ -73,6 +73,7 @@ export function Hud({ store, actions }: { store: UiStore; actions: UiActions }) 
       {robbing && <Progress label={`Robbing ${s.snap.shops.find((x) => x.id === robbing.id)?.ownerName}'s shop`} value={robbing.rob} color="#ffd23f" />}
       {myShopRobbed && <Progress label="Your shop is being robbed! Defend it!" value={myShop.rob} color="#ff3b3b" />}
       {s.prompt && <div class="prompt">{s.prompt}</div>}
+      <NearbyShop state={s} />
       {s.tutorial && <div class="tutorial"><span class="tag">TUTORIAL</span>{s.tutorial}</div>}
       {s.objective && <Objective o={s.objective} />}
       <div class="toasts">{s.toasts.map((t) => <div key={t.id} class={`toast ${t.kind}`}>{t.text}</div>)}</div>
@@ -148,13 +149,21 @@ function Minimap({ state }: { state: UiState }) {
     }
     const bank = MAP.pads.find((p) => p.kind === 'bankDeposit');
     if (bank) { g.fillStyle = '#f2b632'; g.beginPath(); g.arc(bank.x, bank.z, 6, 0, Math.PI * 2); g.fill(); }
+    let nearest: { x: number; z: number; d: number } | null = null;
     for (const p of snap.players) {
       if (!p.alive || p.id === me.id) continue;
       const ally = p.duo === me.duo;
       const d = Math.hypot(p.x - me.x, p.z - me.z);
       if (!ally && d > 80) continue;
+      if (!ally && (!nearest || d < nearest.d)) nearest = { x: p.x, z: p.z, d };
       g.fillStyle = ally ? '#3d8bff' : '#ff3b3b';
       g.beginPath(); g.arc(p.x, p.z, 3.2 / scale * 0.9, 0, Math.PI * 2); g.fill();
+    }
+    // Nearest enemy pulses so a threat is easy to spot.
+    if (nearest) {
+      const k = (performance.now() % 1000) / 1000;
+      g.strokeStyle = `rgba(255, 59, 59, ${1 - k})`; g.lineWidth = 2 / scale;
+      g.beginPath(); g.arc(nearest.x, nearest.z, (3.2 + k * 9) / scale, 0, Math.PI * 2); g.stroke();
     }
     g.restore();
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -327,6 +336,23 @@ function PauseMenu({ state, actions }: { state: UiState; actions: UiActions }) {
 
 function SettingsMenu({ state, actions }: { state: UiState; actions: UiActions }) {
   const st = state.settings;
+  const [listening, setListening] = useState<Action | null>(null);
+  useEffect(() => {
+    if (!listening) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.code !== 'Escape') {
+        const next = { ...(st.bindings ?? DEFAULT_BINDINGS) } as Record<Action, string[]>;
+        // A key belongs to one action: take it away from any other action first.
+        for (const k of Object.keys(next) as Action[]) if (k !== listening && next[k].includes(e.code)) next[k] = next[k].filter((c) => c !== e.code);
+        next[listening] = [e.code];
+        actions.updateSettings({ bindings: next });
+      }
+      setListening(null);
+    };
+    addEventListener('keydown', onKey, { capture: true });
+    return () => removeEventListener('keydown', onKey, { capture: true });
+  }, [listening, st.bindings]);
   const slider = (label: string, key: keyof SettingsState, min: number, max: number, step: number) => (
     <label class="slider">{label}<input type="range" min={min} max={max} step={step} value={st[key] as number} onInput={(e) => actions.updateSettings({ [key]: Number((e.target as HTMLInputElement).value) })} /><span>{(st[key] as number).toFixed(2)}</span></label>
   );
@@ -347,8 +373,16 @@ function SettingsMenu({ state, actions }: { state: UiState; actions: UiActions }
       {slider('Look sensitivity', 'sensitivity', 0.2, 3, 0.05)}
       <label class="toggle"><input type="checkbox" checked={st.invertY} onChange={() => actions.updateSettings({ invertY: !st.invertY })} /> Invert Y</label>
       <div class="bindings">
-        {(Object.keys(DEFAULT_BINDINGS) as Action[]).map((a) => <div key={a}><span>{ACTION_LABELS[a]}</span><kbd>{DEFAULT_BINDINGS[a].map(keyLabel).join(' / ')}</kbd></div>)}
+        {(Object.keys(DEFAULT_BINDINGS) as Action[]).map((a) => (
+          <div key={a}>
+            <span>{ACTION_LABELS[a]}</span>
+            <button class={`kbd ${listening === a ? 'listening' : ''}`} onClick={() => setListening(a)} title="Click, then press a key">
+              {listening === a ? 'Press a key…' : (st.bindings?.[a] ?? DEFAULT_BINDINGS[a]).map(keyLabel).join(' / ')}
+            </button>
+          </div>
+        ))}
       </div>
+      {st.bindings && <button class="btn small" onClick={() => actions.updateSettings({ bindings: undefined })}>Reset keys</button>}
       <button class="btn" onClick={() => actions.setMenu('pause')}>Back</button>
     </div>
   );
@@ -405,6 +439,35 @@ function KillFeed({ entries }: { entries: UiState['killFeed'] }) {
           {k.killer && <b>{k.killer}</b>}<span class="w">{k.weapon}</span><b>{k.victim}</b>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Small card for the shop you are standing at: whose it is, level, loot, and what you can do. */
+function NearbyShop({ state }: { state: UiState }) {
+  const me = state.snap?.players.find((p) => p.id === state.myId);
+  if (!state.snap || !me || !me.alive || me.veh >= 0) return null;
+  let best: { shop: NonNullable<UiState['snap']>['shops'][number]; d: number } | null = null;
+  for (const sh of state.snap.shops) {
+    const lot = MAP.lots.find((l) => l.id === sh.lotId);
+    if (!lot) continue;
+    const d = Math.hypot(lot.x - me.x, lot.z - me.z);
+    if (d < 14 && (!best || d < best.d)) best = { shop: sh, d };
+  }
+  if (!best) return null;
+  const sh = best.shop;
+  const mine = sh.owner === state.myId;
+  const ally = !mine && sh.ownerDuo === me.duo;
+  const lv = shopLevel(sh.level);
+  const hint = mine ? 'Stand at your register to collect the vault into your bank.'
+    : ally ? "Your partner's shop. Help defend it."
+    : sh.cooldown > 0 ? `Just robbed. Robbable again in ${sh.cooldown}s.`
+    : 'Stand in the yellow circle at the register to rob it.';
+  return (
+    <div class={`shop-card ${mine ? 'mine' : ally ? 'ally' : 'enemy'}`}>
+      <b>{mine ? 'Your shop' : `${sh.ownerName}'s shop`}{sh.offline ? ' (away)' : ''}</b>
+      <span>Lv {sh.level} {BUSINESS_TYPES[sh.business].name} · vault {money(Math.floor(sh.vault))} · security ×{lv.securityMultiplier.toFixed(2)}</span>
+      <small>{hint}</small>
     </div>
   );
 }

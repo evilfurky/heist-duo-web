@@ -1,3 +1,4 @@
+import { DEFAULT_BINDINGS } from '../input/actions';
 import { render, h } from 'preact';
 import { ROOM_RULES } from '../content/bots';
 import { AudioEngine } from '../audio/AudioEngine';
@@ -121,6 +122,7 @@ async function boot(): Promise<void> {
     audio.setVolumes(s.sfxVolume, s.musicVolume);
     input.sensitivity = s.sensitivity;
     input.invertY = s.invertY;
+    input.bindings = structuredClone({ ...DEFAULT_BINDINGS, ...(s.bindings ?? {}) }) as typeof input.bindings;
     renderer.rig.shakeScale = s.shake;
     const t: QualityTier = s.quality === 'auto' ? renderer.quality.tier : s.quality;
     renderer.setQuality(t, s.resolutionScale);

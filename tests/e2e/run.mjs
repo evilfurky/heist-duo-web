@@ -40,6 +40,8 @@ try {
     const pos1 = await page.evaluate(() => { const h = window.__heist; const me = h.client.latest().players.find((p) => p.id === h.client.playerId); return [me.x, me.z]; });
     const moved = Math.hypot(pos1[0] - pos0[0], pos1[1] - pos0[1]);
     check('keyboard movement goes through the transport', moved > 3, `${moved.toFixed(1)} m`);
+    const tut = await page.evaluate(() => window.__heist.store.state.tutorial);
+    check('tutorial moves on after the player walks', !!tut && !tut.startsWith('Welcome'), tut ?? 'none');
 
     const robbed = await page.evaluate(async () => {
       const h = window.__heist;
@@ -136,6 +138,11 @@ try {
     const ui = await page.evaluate(() => { const s = window.__heist.store.state; return { marks: s.hurtMarks.length, feed: s.killFeed.map((k) => k.mine) }; });
     check('hit direction marker shows when you are shot', ui.marks > 0, JSON.stringify(ui));
     check('kill feed lists your takedown', ui.feed.includes('kill'), JSON.stringify(ui.feed));
+    // Walk up to an enemy shop: the shop card explains what to do.
+    await page.evaluate(() => { const h = window.__heist; const sim = h.host.sim; const me = sim.players.get(h.client.playerId); const shop = sim.shops.find((s) => s.ownerDuo !== me.duo); const lot = sim.lotOf(shop); me.health = 100; me.x = lot.doorX; me.z = lot.doorZ; });
+    await sleep(500);
+    const card = await page.locator('.shop-card').textContent().catch(() => null);
+    check('shop card shows at an enemy shop', !!card && /rob|robbed/i.test(card), card ?? 'none');
     await page.screenshot({ path: 'test-results/combat.png' });
     check('no page errors (combat)', errors.length === 0, errors.join(' | '));
     await ctx.close();

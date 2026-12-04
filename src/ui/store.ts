@@ -12,6 +12,8 @@ export interface HurtMark { id: number; angle: number; at: number }
 export interface SettingsState {
   sfxVolume: number; musicVolume: number; sensitivity: number; invertY: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high'; resolutionScale: number; shake: number; showFps: boolean;
+  /** Custom key bindings (action -> key codes); undefined = defaults. */
+  bindings?: Record<string, string[]>;
 }
 
 export interface UiState {
