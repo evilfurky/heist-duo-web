@@ -66,7 +66,10 @@ export function Hud({ store, actions }: { store: UiStore; actions: UiActions }) 
         ))}
       </div>
       {weapon && me.reloading && <div class="reloading">Reloading…</div>}
-      {!s.showTouch && me.alive && <div class={`crosshair ${s.crosshairHit > 0 ? 'hit' : ''}`} />}
+      {!s.showTouch && me.alive && me.veh < 0 && <Crosshair gap={s.crosshairGap} hit={s.crosshairHit} />}
+      {s.showTouch && me.alive && me.veh < 0 && s.crosshairHit > 0 && <Crosshair gap={s.crosshairGap} hit={s.crosshairHit} />}
+      <HurtOverlay state={s} hp={me.alive ? me.hp : 100} />
+      <KillFeed entries={s.killFeed} />
       {robbing && <Progress label={`Robbing ${s.snap.shops.find((x) => x.id === robbing.id)?.ownerName}'s shop`} value={robbing.rob} color="#ffd23f" />}
       {myShopRobbed && <Progress label="Your shop is being robbed! Defend it!" value={myShop.rob} color="#ff3b3b" />}
       {s.prompt && <div class="prompt">{s.prompt}</div>}
@@ -360,6 +363,48 @@ function CoopMenu({ state, actions }: { state: UiState; actions: UiActions }) {
       <p class="hint">Or copy this link into another tab of the same browser:</p>
       <input class="copy" readOnly value={state.coopLink} onClick={(e) => (e.target as HTMLInputElement).select()} />
       <button class="btn" onClick={() => actions.setMenu('pause')}>Back</button>
+    </div>
+  );
+}
+
+const HIT_CLASS = ['', 'hit', 'head', 'kill'] as const;
+
+/** Four arms that spread apart with the weapon's current inaccuracy, plus an X hit marker. */
+function Crosshair({ gap, hit }: { gap: number; hit: number }) {
+  return (
+    <div class={`crosshair2 ${HIT_CLASS[hit] ?? ''}`} style={{ '--gap': `${gap.toFixed(1)}px` }}>
+      <i class="t" /><i class="b" /><i class="l" /><i class="r" />
+      {hit > 0 && <div class="marker"><i /><i /><i /><i /></div>}
+    </div>
+  );
+}
+
+/** Red edge flash when hit, arrows towards the shooter, and a pulsing vignette at low health. */
+function HurtOverlay({ state, hp }: { state: UiState; hp: number }) {
+  const t = performance.now();
+  const flash = Math.max(0, 1 - (t - state.hurtAt) / 450);
+  const low = hp < 35 ? (35 - hp) / 35 : 0;
+  return (
+    <>
+      {(flash > 0 || low > 0) && <div class={`hurt-vignette ${low > 0 ? 'low' : ''}`} style={{ opacity: Math.min(1, flash * 0.8 + low * 0.7) }} />}
+      {state.hurtMarks.map((m) => {
+        const rel = m.angle - state.cameraYaw;
+        const age = (t - m.at) / 1200;
+        return <div key={m.id} class="hurt-mark" style={{ transform: `translate(-50%, -50%) rotate(${(-rel * 180) / Math.PI}deg)`, opacity: Math.max(0, 1 - age) }}><i /></div>;
+      })}
+    </>
+  );
+}
+
+function KillFeed({ entries }: { entries: UiState['killFeed'] }) {
+  if (entries.length === 0) return null;
+  return (
+    <div class="killfeed">
+      {entries.map((k) => (
+        <div key={k.id} class={`kf ${k.mine}`}>
+          {k.killer && <b>{k.killer}</b>}<span class="w">{k.weapon}</span><b>{k.victim}</b>
+        </div>
+      ))}
     </div>
   );
 }

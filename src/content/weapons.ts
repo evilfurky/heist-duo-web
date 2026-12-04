@@ -36,3 +36,20 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
 export const WEAPON_ORDER: readonly WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle'];
 export const STARTING_WEAPONS: readonly WeaponId[] = ['pistol'];
 export const STARTING_AMMO: Partial<Record<WeaponId, number>> = { pistol: 48 };
+
+/**
+ * Shared combat feel. PLACEHOLDER tuning until the Roblox gun scripts are read.
+ * Spread multipliers stack on each weapon's base spread.
+ */
+export const COMBAT = {
+  /** Spread multiplier while moving at walk speed or faster (scaled by speed below that). */
+  moveSpreadMul: 1.8,
+  /** Spread multiplier while in the air. */
+  airSpreadMul: 2.6,
+  /** Spread multiplier while holding aim (right mouse). */
+  aimSpreadMul: 0.55,
+  /** Health regenerates after this many seconds without taking damage... */
+  regenDelay: 6,
+  /** ...at this many HP per second. */
+  regenPerSecond: 10,
+} as const;

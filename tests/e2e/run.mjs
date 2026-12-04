@@ -113,6 +113,34 @@ try {
     await ctx.close();
   }
 
+  // 1c. Combat feedback: getting hit shows a direction marker and a kill lands in the kill feed.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${BASE}?profile=combat${Date.now() % 100000}`);
+    await waitGameplay(page);
+    await page.evaluate(() => {
+      const h = window.__heist; const sim = h.host.sim; const me = sim.players.get(h.client.playerId);
+      const foe = [...sim.players.values()].find((p) => p.duo !== me.duo);
+      me.x = -30; me.z = 30; me.spawnProtectUntil = 0;
+      foe.x = -22; foe.z = 30; foe.spawnProtectUntil = 0;
+      // The foe shoots you once, then you take them down.
+      sim.emit({ type: 'damage', target: me.id, attacker: foe.id, amount: 20, headshot: false, x: me.x, y: 2, z: me.z });
+      me.health = 25; me.lastHurtAt = sim.time;
+      foe.health = 1;
+      sim.kill(foe, me, 'pistol');
+    });
+    await sleep(500);
+    const ui = await page.evaluate(() => { const s = window.__heist.store.state; return { marks: s.hurtMarks.length, feed: s.killFeed.map((k) => k.mine) }; });
+    check('hit direction marker shows when you are shot', ui.marks > 0, JSON.stringify(ui));
+    check('kill feed lists your takedown', ui.feed.includes('kill'), JSON.stringify(ui.feed));
+    await page.screenshot({ path: 'test-results/combat.png' });
+    check('no page errors (combat)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
   // 2. Mobile emulation: touch controls from system info.
   {
     const ctx = await browser.newContext({ ...devices['Pixel 7'] });

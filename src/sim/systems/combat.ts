@@ -1,7 +1,7 @@
 import { ECONOMY } from '../../content/economy';
 import { CHARACTER } from '../../content/tuning';
 import { VEHICLES } from '../../content/vehicles';
-import { WEAPONS, type WeaponId } from '../../content/weapons';
+import { COMBAT, WEAPONS, type WeaponId } from '../../content/weapons';
 import type { Sim } from '../Sim';
 import { BTN, EMPTY_INPUT, type PlayerState, type VehicleState } from '../types';
 import { rayBox } from '../world';
@@ -20,9 +20,12 @@ export function aimDirection(yaw: number, pitch: number): [number, number, numbe
 }
 
 /** Firing, reloading and weapon switching. Hitscan with spread; friendly fire is off. */
-export function stepCombat(sim: Sim, _dt: number): void {
+export function stepCombat(sim: Sim, dt: number): void {
   for (const p of sim.players.values()) {
     if (!p.alive) continue;
+    if (p.health < CHARACTER.maxHealth && sim.time - p.lastHurtAt >= COMBAT.regenDelay) {
+      p.health = Math.min(CHARACTER.maxHealth, p.health + COMBAT.regenPerSecond * dt);
+    }
     const input = sim.inputs.get(p.id) ?? EMPTY_INPUT;
     if (p.vehicle !== null && p.seat === 0) continue; // drivers cannot shoot
     const weaponId = p.weapons[p.equipped];
@@ -43,16 +46,28 @@ export function stepCombat(sim: Sim, _dt: number): void {
     if ((p.mag[weaponId] ?? 0) <= 0) continue;
     p.mag[weaponId] = (p.mag[weaponId] ?? 0) - 1;
     p.nextFireAt = sim.time + 1 / w.fireRate;
-    fire(sim, p, weaponId);
+    fire(sim, p, weaponId, spreadFor(p, weaponId, input.buttons));
   }
 }
 
-function fire(sim: Sim, shooter: PlayerState, weaponId: WeaponId): void {
+/** Current spread cone for a shooter: wider when moving or airborne, tighter when aiming. */
+export function spreadFor(p: PlayerState, weaponId: WeaponId, buttons: number): number {
+  let s = WEAPONS[weaponId].spread;
+  if (p.vehicle === null) {
+    const speed = Math.hypot(p.vx, p.vz);
+    s *= 1 + (COMBAT.moveSpreadMul - 1) * Math.min(1, speed / CHARACTER.walkSpeed);
+    if (!p.onGround) s *= COMBAT.airSpreadMul;
+  }
+  if ((buttons & BTN.aim) !== 0) s *= COMBAT.aimSpreadMul;
+  return s;
+}
+
+function fire(sim: Sim, shooter: PlayerState, weaponId: WeaponId, spread: number): void {
   const w = WEAPONS[weaponId];
   const [ox, oy, oz] = eyePosition(shooter);
   for (let i = 0; i < w.pellets; i++) {
-    const yaw = shooter.aimYaw + (sim.rng.next() - 0.5) * 2 * w.spread;
-    const pitch = shooter.aimPitch + (sim.rng.next() - 0.5) * 2 * w.spread;
+    const yaw = shooter.aimYaw + (sim.rng.next() - 0.5) * 2 * spread;
+    const pitch = shooter.aimPitch + (sim.rng.next() - 0.5) * 2 * spread;
     const [dx, dy, dz] = aimDirection(yaw, pitch);
     let best = sim.world.raycast(ox, oy, oz, dx, dy, dz, w.range);
     let target: PlayerState | null = null;

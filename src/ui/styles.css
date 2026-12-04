@@ -103,3 +103,27 @@ kbd { background: rgba(255,255,255,.18); border-radius: 5px; padding: 0 .35em; f
 .tbtn.jump { right: 90px; bottom: 0; } .tbtn.interact { right: 0; bottom: 92px; font-size: .8em; } .tbtn.reload { right: 80px; bottom: 74px; }
 .tbtn.withdraw { right: 150px; bottom: 70px; } .tbtn.business { right: 140px; bottom: 140px; }
 @media (max-height: 500px) { .quests { display: none; } }
+
+/* P4 combat feedback */
+.crosshair2 { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; --gap: 6px; }
+.crosshair2 > i { position: absolute; background: #fff; box-shadow: 0 0 2px #000; transition: transform 60ms linear; }
+.crosshair2 > .t, .crosshair2 > .b { width: 2px; height: 8px; left: -1px; }
+.crosshair2 > .l, .crosshair2 > .r { height: 2px; width: 8px; top: -1px; }
+.crosshair2 > .t { top: calc(-8px - var(--gap)); } .crosshair2 > .b { top: var(--gap); }
+.crosshair2 > .l { left: calc(-8px - var(--gap)); } .crosshair2 > .r { left: var(--gap); }
+.crosshair2::after { content: ''; position: absolute; left: -1px; top: -1px; width: 2px; height: 2px; background: #fff; }
+.crosshair2 .marker { position: absolute; left: 0; top: 0; transform: rotate(45deg); }
+.crosshair2 .marker i { position: absolute; width: 2px; height: 8px; left: -1px; background: #fff; box-shadow: 0 0 2px #000; }
+.crosshair2 .marker i:nth-child(1) { top: -15px; } .crosshair2 .marker i:nth-child(2) { top: 7px; }
+.crosshair2 .marker i:nth-child(3) { transform: rotate(90deg); top: -4px; left: -12px; } .crosshair2 .marker i:nth-child(4) { transform: rotate(90deg); top: -4px; left: 10px; }
+.crosshair2.head .marker i { background: #ffd23f; }
+.crosshair2.kill .marker i { background: #ff3b3b; height: 11px; }
+.hurt-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(220, 20, 20, 0.55) 100%); }
+.hurt-vignette.low { animation: lowhp 1s ease-in-out infinite; }
+@keyframes lowhp { 50% { filter: brightness(1.5); } }
+.hurt-mark { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; pointer-events: none; }
+.hurt-mark i { position: absolute; left: 50%; top: 0; width: 0; height: 0; transform: translateX(-50%); border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 22px solid rgba(255, 50, 50, 0.9); filter: drop-shadow(0 0 3px #000); }
+.killfeed { position: absolute; right: 12px; top: calc(100px + var(--safe-t)); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: none; font-size: 0.85em; }
+.kf { background: rgba(20, 24, 32, 0.72); border-radius: 8px; padding: 2px 10px; font-weight: 700; white-space: nowrap; }
+.kf .w { margin: 0 8px; color: #c9d1dc; font-weight: 600; font-size: 0.9em; }
+.kf.kill { background: rgba(52, 160, 90, 0.85); } .kf.death { background: rgba(200, 50, 50, 0.85); } .kf.ally { background: rgba(61, 139, 255, 0.75); }

@@ -16,10 +16,24 @@ export class CameraRig {
   private activeVolumes: Collider[] = [];
   private sinceManual = 99;
   shakeScale = 1;
+  /** Right mouse held: zoom in over the shoulder. */
+  aiming = false;
+  private zoom = 0;
+  /** Recoil: pitch kick that springs back (radians). */
+  private recoil = 0;
+  private readonly baseFov: number;
+  private readonly aimQuat = new THREE.Quaternion();
   /** How far the camera ended up from its pivot this frame (short when walls push it in). */
   actualDistance = 0;
 
-  constructor(readonly camera: THREE.PerspectiveCamera, private readonly world: CollisionWorld) {}
+  constructor(readonly camera: THREE.PerspectiveCamera, private readonly world: CollisionWorld) {
+    this.baseFov = camera.fov;
+  }
+
+  /** Visual gun kick for your own shots. Scaled by the shake setting; does not move your aim. */
+  kick(amount: number): void {
+    this.recoil = Math.min(0.08, this.recoil + amount * this.shakeScale);
+  }
 
   rotate(dx: number, dy: number): void {
     if (dx !== 0 || dy !== 0) this.sinceManual = 0;
@@ -40,7 +54,10 @@ export class CameraRig {
       this.yaw += wrapAngle(car.yaw - this.yaw) * k;
       this.pitch += (CAMERA.vehiclePitch - this.pitch) * k;
     }
-    const dist = inVehicle ? CAMERA.vehicleDistance : this.distance;
+    this.zoom += ((this.aiming && !inVehicle ? 1 : 0) - this.zoom) * (1 - Math.pow(0.0005, dt));
+    const fov = this.baseFov - (this.baseFov - CAMERA.aimFov) * this.zoom;
+    if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+    const dist = inVehicle ? CAMERA.vehicleDistance : this.distance - (this.distance - CAMERA.aimDistance) * this.zoom;
     const pivot = new THREE.Vector3(target.x, target.y + CAMERA.height + (inVehicle ? 0.8 : 0), target.z);
     const cp = Math.cos(this.pitch);
     // Camera sits behind the look direction (look dir = (sin yaw, cos yaw)).
@@ -83,6 +100,12 @@ export class CameraRig {
     this.actualDistance = this.current.distanceTo(origin);
     const look = origin.clone().addScaledVector(back, -10);
     this.camera.lookAt(look);
+    // Aim uses the steady view; recoil and shake below are cosmetic only.
+    this.aimQuat.copy(this.camera.quaternion);
+    if (this.recoil > 0.0005) {
+      this.camera.rotateX(this.recoil);
+      this.recoil *= Math.pow(0.0002, dt);
+    }
     if (this.shakeAmp > 0.001) {
       this.camera.rotation.x += (Math.random() - 0.5) * this.shakeAmp * 0.05;
       this.camera.rotation.y += (Math.random() - 0.5) * this.shakeAmp * 0.05;
@@ -107,8 +130,7 @@ export class CameraRig {
 
   /** Point the crosshair is looking at (for aiming). */
   aimPoint(maxDist: number): THREE.Vector3 {
-    const dir = new THREE.Vector3();
-    this.camera.getWorldDirection(dir);
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.aimQuat);
     const o = this.camera.position;
     const hit = this.world.raycast(o.x, o.y, o.z, dir.x, dir.y, dir.z, maxDist);
     return o.clone().addScaledVector(dir, hit === Infinity ? maxDist : hit);

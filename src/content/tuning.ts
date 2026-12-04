@@ -58,4 +58,9 @@ export const CAMERA = {
   /** Fraction of the remaining angle closed per second. */
   autoFollowRate: 0.92,
   vehiclePitch: -0.22,
+  /** Aiming (right mouse): field of view and camera distance. */
+  aimFov: 48,
+  aimDistance: 3.6,
+  /** Visual recoil kick per shot (radians), before the shake setting. */
+  recoilKick: 0.012,
 } as const;

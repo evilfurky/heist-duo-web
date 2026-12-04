@@ -93,6 +93,8 @@ export class Renderer {
     this.resize();
   }
 
+  canvasHeight(): number { return this.canvas.clientHeight || innerHeight; }
+
   resize(): void {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
     this.gl.setSize(w, h, false);
@@ -105,7 +107,7 @@ export class Renderer {
       if (e.type === 'shot') {
         this.effects.tracer(e.fx, e.fy, e.fz, e.tx, e.ty, e.tz);
         if (e.hit) this.effects.spark(e.tx, e.ty, e.tz);
-        if (e.shooter === this.localPlayerId) this.rig.shake(0.12);
+        if (e.shooter === this.localPlayerId) { this.rig.shake(0.12); this.rig.kick(CAMERA.recoilKick * (e.weapon === 'shotgun' ? 3 : e.weapon === 'rifle' ? 1.4 : 1)); }
       } else if (e.type === 'damage') {
         const mine = e.attacker === this.localPlayerId;
         const me = e.target === this.localPlayerId;

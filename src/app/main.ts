@@ -38,7 +38,7 @@ async function boot(): Promise<void> {
   const platform = pickPlatform();
   const store = new UiStore({
     snap: null, myId: -1, menu: 'none', toasts: [], popup: null, prompt: null, objective: null, tutorial: null, showTouch: false, pointerLocked: false,
-    fps: 60, netInfo: '', roomLabel: '', settings: DEFAULT_SETTINGS, cameraYaw: 0, crosshairHit: 0, ended: null, loading: 'Loading the city…', coopLink: '', isHost: true, padId: null,
+    fps: 60, netInfo: '', roomLabel: '', settings: DEFAULT_SETTINGS, cameraYaw: 0, crosshairHit: 0, crosshairGap: 6, killFeed: [], hurtMarks: [], hurtAt: 0, ended: null, loading: 'Loading the city…', coopLink: '', isHost: true, padId: null,
   });
   const audio = new AudioEngine();
   let actions: UiActions | null = null;

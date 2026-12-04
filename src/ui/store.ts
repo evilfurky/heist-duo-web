@@ -5,6 +5,10 @@ export type MenuId = 'none' | 'pause' | 'settings' | 'business' | 'gunshop' | 'v
 export interface Toast { id: number; text: string; kind: 'info' | 'good' | 'bad' | 'cash'; at: number }
 export interface Popup { id: number; title: string; subtitle: string; score: string; kind: 'kill' | 'death' | 'rob' | 'robbed'; at: number }
 
+export interface KillFeedEntry { id: number; killer: string; victim: string; weapon: string; mine: 'kill' | 'death' | 'ally' | 'other'; at: number }
+/** Where a hit on you came from, as a world-space angle (same convention as camera yaw). */
+export interface HurtMark { id: number; angle: number; at: number }
+
 export interface SettingsState {
   sfxVolume: number; musicVolume: number; sensitivity: number; invertY: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high'; resolutionScale: number; shake: number; showFps: boolean;
@@ -26,7 +30,14 @@ export interface UiState {
   roomLabel: string;
   settings: SettingsState;
   cameraYaw: number;
+  /** 0 none, 1 hit, 2 headshot, 3 kill. */
   crosshairHit: number;
+  /** Crosshair arm offset from centre in px, from the current spread. */
+  crosshairGap: number;
+  killFeed: KillFeedEntry[];
+  hurtMarks: HurtMark[];
+  /** performance.now() of the last hit you took (screen flash). */
+  hurtAt: number;
   ended: string | null;
   loading: string | null;
   coopLink: string;
@@ -66,6 +77,15 @@ export class UiStore {
     this.set({ toasts: [...this.s.toasts.slice(-4), t] });
   }
 
+  killFeedPush(e: Omit<KillFeedEntry, 'id' | 'at'>): void {
+    this.set({ killFeed: [...this.s.killFeed.slice(-4), { ...e, id: this.toastId++, at: performance.now() }] });
+  }
+
+  hurt(angle: number): void {
+    const now = performance.now();
+    this.set({ hurtAt: now, hurtMarks: [...this.s.hurtMarks.filter((m) => now - m.at < 1200).slice(-3), { id: this.toastId++, angle, at: now }] });
+  }
+
   popupShow(p: Omit<Popup, 'id' | 'at'>): void {
     this.set({ popup: { ...p, id: this.toastId++, at: performance.now() } });
   }
@@ -74,5 +94,9 @@ export class UiStore {
     const toasts = this.s.toasts.filter((t) => now - t.at < 4200);
     if (toasts.length !== this.s.toasts.length) this.set({ toasts });
     if (this.s.popup && now - this.s.popup.at > 2800) this.set({ popup: null });
+    const feed = this.s.killFeed.filter((k) => now - k.at < 6000);
+    if (feed.length !== this.s.killFeed.length) this.set({ killFeed: feed });
+    const marks = this.s.hurtMarks.filter((m) => now - m.at < 1200);
+    if (marks.length !== this.s.hurtMarks.length) this.set({ hurtMarks: marks });
   }
 }

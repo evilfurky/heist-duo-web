@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ECONOMY } from '../../src/content/economy';
 import { shopLevel } from '../../src/content/shopLevels';
 import { CHARACTER } from '../../src/content/tuning';
-import { WEAPONS } from '../../src/content/weapons';
+import { COMBAT, WEAPONS } from '../../src/content/weapons';
+import { spreadFor } from '../../src/sim/systems/combat';
 import { bankPad } from '../../src/sim/systems/economy';
 import { BTN, hold, makeSim, place, run } from './helpers';
 
@@ -184,6 +185,66 @@ describe('combat', () => {
     expect(b.alive).toBe(true);
     expect(Math.hypot(b.x + 60, b.z - 10)).toBeLessThan(10);
     expect(b.health).toBe(CHARACTER.maxHealth);
+  });
+
+  it('health regenerates only after a quiet period', () => {
+    const sim = makeSim();
+    const a = sim.addPlayer({ accountId: 'a', name: 'A' });
+    place(a, 0, 20);
+    a.health = 40;
+    a.lastHurtAt = sim.time;
+    run(sim, COMBAT.regenDelay - 0.5);
+    expect(a.health).toBe(40);
+    run(sim, 2);
+    expect(a.health).toBeGreaterThan(40);
+    run(sim, 10);
+    expect(a.health).toBe(CHARACTER.maxHealth);
+  });
+
+  it('spread is wider when moving or airborne and tighter when aiming', () => {
+    const sim = makeSim();
+    const a = sim.addPlayer({ accountId: 'a', name: 'A' });
+    place(a, 0, 20);
+    const still = spreadFor(a, 'rifle', 0);
+    expect(still).toBeCloseTo(WEAPONS.rifle.spread);
+    expect(spreadFor(a, 'rifle', BTN.aim)).toBeLessThan(still);
+    a.vx = CHARACTER.walkSpeed;
+    expect(spreadFor(a, 'rifle', 0)).toBeGreaterThan(still * 1.5);
+    a.onGround = false;
+    expect(spreadFor(a, 'rifle', 0)).toBeGreaterThan(still * 3);
+  });
+
+  it('a human duo vs a bot duo firefight: bots fight back and someone goes down', () => {
+    const sim = makeSim(true);
+    const a = sim.addPlayer({ accountId: 'a', name: 'A' });
+    const b = sim.addPlayer({ accountId: 'b', name: 'B', preferDuo: a.duo });
+    const enemies = [...sim.players.values()].filter((p) => p.isBot && p.duo !== a.duo).slice(0, 2);
+    expect(enemies).toHaveLength(2);
+    // Open road crossing; all four within 15 m, spawn protection over.
+    place(a, -30, 30); place(b, -28, 31);
+    place(enemies[0]!, -30, 42); place(enemies[1]!, -28, 43);
+    for (const p of [a, b, ...enemies]) { p.spawnProtectUntil = 0; p.ammo.pistol = 999; }
+    let fire = false;
+    let enemyShots = 0;
+    let downs = 0;
+    let humansHit = 0;
+    for (let i = 0; i < 30 * 12; i++) {
+      fire = !fire;
+      for (const h of [a, b]) {
+        const t = enemies.find((e) => e.alive) ?? enemies[0]!;
+        const dx = t.x - h.x, dz = t.z - h.z;
+        hold(sim, h, { aimYaw: Math.atan2(dx, dz), aimPitch: Math.atan2(t.y + 1.2 - (h.y + CHARACTER.eyeHeight), Math.hypot(dx, dz)), buttons: fire ? BTN.fire : 0 });
+      }
+      sim.step();
+      for (const e of sim.drainEvents()) {
+        if (e.type === 'shot' && enemies.some((x) => x.id === e.shooter)) enemyShots++;
+        if (e.type === 'kill') downs++;
+        if (e.type === 'damage' && (e.target === a.id || e.target === b.id)) humansHit++;
+      }
+    }
+    expect(enemyShots).toBeGreaterThan(0);
+    expect(humansHit).toBeGreaterThan(0);
+    expect(downs).toBeGreaterThan(0);
   });
 
   it('friendly fire is off', () => {

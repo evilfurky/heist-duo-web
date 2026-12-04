@@ -1,8 +1,8 @@
-import { CAMERA, SIM } from '../content/tuning';
+import { CAMERA, CHARACTER, SIM } from '../content/tuning';
 import { ECONOMY } from '../content/economy';
 import { MAP } from '../content/map';
 import { VEHICLE_RULES, VEHICLES } from '../content/vehicles';
-import { WEAPONS } from '../content/weapons';
+import { COMBAT, WEAPONS } from '../content/weapons';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { InputManager } from '../input/InputManager';
 import type { GameClient } from '../net/GameClient';
@@ -26,6 +26,7 @@ export class Game {
   private readonly tutorial: Tutorial;
   private padInside: string | null = null;
   private hitFlash = 0;
+  private hitKind = 0;
   private uiAcc = 0;
   private started = false;
   onFrame: ((dt: number) => void) | null = null;
@@ -118,6 +119,7 @@ export class Game {
       if (this.input.held('sprint')) buttons |= BTN.sprint;
       if (this.input.held('jump') || this.input.consume('jump')) buttons |= BTN.jump;
       if (this.input.held('fire')) buttons |= BTN.fire;
+      if (this.input.held('aim')) buttons |= BTN.aim;
       if (this.input.consume('fire')) buttons |= BTN.fire;
       if (this.input.consume('reload')) buttons |= BTN.reload;
       if (this.input.consume('interact')) buttons |= BTN.interact;
@@ -136,6 +138,7 @@ export class Game {
     }
     const f: InputFrame = { seq: ++this.seq, forward, right, yaw: rig.yaw, pitch: rig.pitch, aimYaw, aimPitch, buttons };
     this.client.sendInput(f);
+    rig.aiming = (buttons & BTN.aim) !== 0 && !!me?.alive && me.veh < 0;
   }
 
   private handleUiKeys(): void {
@@ -165,7 +168,8 @@ export class Game {
     const me = snap.players.find((p) => p.id === this.client.playerId);
     const patch: Partial<typeof this.ui.state> = {
       snap, myId: this.client.playerId, fps: this.probe.fps, pointerLocked: this.input.pointerLocked, cameraYaw: this.renderer.rig.yaw,
-      crosshairHit: this.hitFlash > performance.now() ? 1 : 0,
+      crosshairHit: this.hitFlashActive() ? this.hitKind : 0,
+      crosshairGap: this.crosshairGap(snap),
     };
     if (me) {
       patch.prompt = this.promptFor(snap, me);
@@ -173,6 +177,22 @@ export class Game {
     }
     this.tutorial.update(snap);
     this.ui.set(patch);
+  }
+
+  private hitFlashActive(): boolean { return this.hitFlash > performance.now(); }
+
+  /** Crosshair arm offset in px matching the server's spread cone for the current state. */
+  private crosshairGap(snap: Snapshot): number {
+    const self = snap.self;
+    const me = snap.players.find((p) => p.id === this.client.playerId);
+    const w = self ? self.weapons[self.equipped] : undefined;
+    if (!w || !me) return 6;
+    let spread = WEAPONS[w].spread * (1 + (COMBAT.moveSpreadMul - 1) * Math.min(1, me.moving / CHARACTER.walkSpeed));
+    if (me.y > 0.3 && me.veh < 0) spread *= COMBAT.airSpreadMul;
+    if (this.renderer.rig.aiming) spread *= COMBAT.aimSpreadMul;
+    const cam = this.renderer.camera;
+    const halfH = (this.renderer.canvasHeight() / 2) / Math.tan((cam.fov * Math.PI) / 360);
+    return Math.max(3, Math.min(60, Math.tan(spread) * halfH));
   }
 
   private promptFor(snap: Snapshot, me: Snapshot['players'][number]): string | null {
@@ -252,10 +272,29 @@ export class Game {
           break;
         }
         case 'damage':
-          if (e.attacker === me) { this.audio.play('sfx.hit', 0.6, e.headshot ? 1.4 : 1); this.hitFlash = performance.now() + 120; }
+          if (e.attacker === me) {
+            this.audio.play('sfx.hit', 0.6, e.headshot ? 1.4 : 1);
+            this.hitFlash = performance.now() + 140;
+            this.hitKind = Math.max(e.headshot ? 2 : 1, this.hitFlashActive() ? this.hitKind : 0);
+          }
+          if (e.target === me) {
+            const atk = snap?.players.find((p) => p.id === e.attacker);
+            const meP = snap?.players.find((p) => p.id === me);
+            if (atk && meP) this.ui.hurt(Math.atan2(atk.x - meP.x, atk.z - meP.z));
+            this.audio.play('sfx.hit', 0.35, 0.6);
+          }
           break;
         case 'kill': {
+          {
+            const myDuo = snap?.players.find((p) => p.id === me)?.duo;
+            const kDuo = snap?.players.find((p) => p.id === e.killer)?.duo;
+            const mine = e.killer === me && e.victim !== me ? 'kill' : e.victim === me ? 'death' : kDuo === myDuo ? 'ally' : 'other';
+            const weapon = e.weapon === 'vehicle' ? 'car' : e.weapon === 'fall' ? 'fall' : WEAPONS[e.weapon].name;
+            this.ui.killFeedPush({ killer: e.weapon === 'fall' ? '' : name(e.killer), victim: name(e.victim), weapon, mine });
+          }
           if (e.killer === me && e.victim !== me) {
+            this.hitFlash = performance.now() + 260;
+            this.hitKind = 3;
             const s = self?.h2h[e.victim] ?? [1, 0];
             this.ui.popupShow({ kind: 'kill', title: 'TAKEDOWN', subtitle: `You took down ${name(e.victim)}`, score: `You ${s[0]} - ${s[1]} ${name(e.victim)}` });
             this.audio.play('sfx.kill');
