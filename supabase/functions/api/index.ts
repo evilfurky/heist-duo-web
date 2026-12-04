@@ -11,8 +11,8 @@ import { PostgresStore } from '../_shared/PostgresStore.ts';
 const CG_PUBLIC_KEY_URL = 'https://sdk.crazygames.com/publicKey.json';
 let cgKey: { pem: string; at: number } | null = null;
 
-async function crazyGamesKey(): Promise<string> {
-  if (cgKey && Date.now() - cgKey.at < 3_600_000) return cgKey.pem;
+async function crazyGamesKey(force = false): Promise<string> {
+  if (!force && cgKey && Date.now() - cgKey.at < 3_600_000) return cgKey.pem;
   const res = await fetch(CG_PUBLIC_KEY_URL);
   const json = await res.json();
   cgKey = { pem: json.publicKey, at: Date.now() };
@@ -30,7 +30,10 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 const deps = {
   server: new GameServer(new PostgresStore(db)),
   sessionSecret: Deno.env.get('SESSION_SECRET')!,
-  verifyPlatformToken: async (token: string) => (await verifyCrazyGamesToken(token, await crazyGamesKey(), Date.now()))?.userId ?? null,
+  // CrazyGames docs: cache the public key, and fetch it again when a verify fails (key rotation).
+  verifyPlatformToken: async (token: string) =>
+    ((await verifyCrazyGamesToken(token, await crazyGamesKey(), Date.now()))
+      ?? (await verifyCrazyGamesToken(token, await crazyGamesKey(true), Date.now())))?.userId ?? null,
   now: () => Date.now(),
 };
 

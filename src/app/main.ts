@@ -30,8 +30,9 @@ const money = (n: number) => `$${Math.floor(n).toLocaleString('en-US')}`;
 const DEFAULT_SETTINGS: SettingsState = { sfxVolume: 0.8, musicVolume: 0.5, sensitivity: 1, invertY: false, quality: 'auto', resolutionScale: 1, shake: 1, showFps: params.has('debug') };
 
 function pickPlatform(): Platform {
-  // CrazyGames build: the SDK script is present on their domain. Test builds use LocalDevPlatform.
-  if (params.get('platform') === 'crazygames' || (window as unknown as { CrazyGames?: unknown }).CrazyGames) return new CrazyGamesPlatform();
+  // `npm run build:crazygames` sets VITE_PLATFORM; `?platform=crazygames` tries the SDK in a test build.
+  // GitHub Pages test builds use LocalDevPlatform.
+  if (import.meta.env.VITE_PLATFORM === 'crazygames' || params.get('platform') === 'crazygames') return new CrazyGamesPlatform();
   return new LocalDevPlatform();
 }
 
@@ -48,8 +49,9 @@ async function boot(): Promise<void> {
   const mount = () => render(h(Hud, { store, actions: actions ?? noopActions }), uiRoot);
   mount();
 
-  platform.loadingStart();
+  // The SDK must finish init() before any other call, loadingStart included.
   await platform.init();
+  platform.loadingStart();
   const user = await platform.getUser();
   const sys = platform.systemInfo();
   const saved = await platform.load('settings');
@@ -58,12 +60,15 @@ async function boot(): Promise<void> {
   store.set({ settings, showTouch });
 
   const backend: Backend = new LocalMockBackend(new LocalStorageStore());
-  const guestId = user?.id ?? 'guest-local';
+  const guestId = user?.guestId ?? user?.id ?? 'guest-local';
   const signIn = await backend.signIn({ platformUserId: user && !user.isGuest ? user.id : null, platformToken: user?.token, guestId, displayName: user?.username ?? 'Player' });
   backend.logEvent(signIn.accountId, 'session_start', { device: sys.device, isNew: signIn.isNew });
 
   // ---------------------------------------------------------------- room / transport
-  const coopRoom = params.get('coop');
+  // A friend's invite (CrazyGames invite link or room join) or a local `?coop=` link. Instant
+  // multiplayer starts the player straight into a new private room they host.
+  let coopRoom = platform.getInviteParam('coop');
+  if (!coopRoom && platform.isInstantMultiplayer()) coopRoom = Math.random().toString(36).slice(2, 8);
   let host: GameHost | null = null;
   let clientTransport: Transport;
   const hostTransports: Transport[] = [];
@@ -139,7 +144,30 @@ async function boot(): Promise<void> {
   coopUrl.searchParams.set('profile', 'p2');
   coopUrl.searchParams.set('name', 'Player2');
   if (useRtc) coopUrl.searchParams.set('net', 'webrtc');
-  store.set({ coopLink: coopUrl.toString(), roomLabel, isHost: !!host });
+  // On CrazyGames the invite goes through the platform link; locally it opens a second profile tab.
+  const coopLink = platform.name === 'crazygames' ? platform.inviteLink({ coop: coopId }) : coopUrl.toString();
+  store.set({ coopLink, roomLabel, isHost: !!host });
+  if (coopRoom) {
+    platform.updateRoom({ roomId: coopRoom, isJoinable: !!host, inviteParams: { coop: coopRoom } });
+    addEventListener('pagehide', () => platform.leftRoom());
+  }
+  // A friend accepted an invite while this tab is already running: reload into their room.
+  platform.onJoinRoom((p) => {
+    if (!p.coop || p.coop === coopRoom) return;
+    const next = new URL(location.href);
+    next.searchParams.set('coop', p.coop);
+    location.href = next.toString();
+  });
+
+  // gameplayStop whenever play is paused: a menu is open, the tab is hidden, or the round ended.
+  let started = false;
+  const syncGameplay = () => {
+    if (!started) return;
+    const playing = store.state.menu === 'none' && !store.state.ended && document.visibilityState === 'visible';
+    if (playing) platform.gameplayStart(); else platform.gameplayStop();
+  };
+  store.subscribe(syncGameplay);
+  document.addEventListener('visibilitychange', syncGameplay);
 
   actions = {
     command: (c) => client.sendCommand(c),
@@ -188,7 +216,8 @@ async function boot(): Promise<void> {
   game.onGameplayStart = () => {
     store.set({ loading: null });
     platform.loadingStop();
-    platform.gameplayStart();
+    started = true;
+    syncGameplay();
     showLoginNotices(signIn.robberies, signIn.offlineIncome);
     void backend.markRobberiesSeen(signIn.accountId, signIn.robberies.map((r) => r.id));
   };

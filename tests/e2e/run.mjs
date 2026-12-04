@@ -219,6 +219,45 @@ try {
     check('no page errors (WebRTC guest)', errs.length === 0, errs.join(' | '));
     await ctx.close();
   }
+
+  // 7. CrazyGames SDK v3 events (P10): the SDK script is replaced by a recording fake.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const fake = `window.__cg = [];
+      const rec = (n) => (...a) => { window.__cg.push(a.length ? n + ' ' + JSON.stringify(a[0]) : n); };
+      window.CrazyGames = { SDK: { environment: 'local', init: async () => rec('init')(),
+        game: { gameplayStart: rec('gameplayStart'), gameplayStop: rec('gameplayStop'), loadingStart: rec('loadingStart'), loadingStop: rec('loadingStop'),
+          happytime: rec('happytime'), inviteLink: (p) => 'https://www.crazygames.com/game/x?' + new URLSearchParams(p), getInviteParam: () => null, inviteParams: null,
+          updateRoom: rec('updateRoom'), leftRoom: rec('leftRoom'), isInstantMultiplayer: true, settings: { muteAudio: false, disableChat: false },
+          addSettingsChangeListener: () => {}, addJoinRoomListener: () => {} },
+        user: { isUserAccountAvailable: true, getUser: async () => null, getUserToken: async () => { throw { code: 'userNotAuthenticated' }; },
+          systemInfo: { device: { type: 'desktop' }, browser: { name: 'Chrome' }, os: { name: 'Linux' } } },
+        data: { _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = v; } },
+        ad: { requestAd: rec('requestAd') } } };`;
+    await ctx.route('https://sdk.crazygames.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: fake }));
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${BASE}?platform=crazygames&profile=cg`);
+    await waitGameplay(page);
+    await sleep(500);
+    const ev = () => page.evaluate(() => window.__cg.slice());
+    let calls = await ev();
+    const idx = (n) => calls.findIndex((c) => c.startsWith(n));
+    check('CrazyGames: init, loadingStart, loadingStop, gameplayStart in order', idx('init') === 0 && idx('loadingStart') > idx('init') && idx('loadingStop') > idx('loadingStart') && idx('gameplayStart') > idx('loadingStop'), calls.join(', '));
+    check('CrazyGames: instant multiplayer starts a joinable room', calls.some((c) => c.startsWith('updateRoom') && c.includes('"isJoinable":true')), calls.find((c) => c.startsWith('updateRoom')) ?? 'none');
+    check('CrazyGames: invite link comes from the SDK', (await page.evaluate(() => window.__heist.store.state.coopLink)).startsWith('https://www.crazygames.com/'));
+    await page.evaluate(() => window.__heist.store.set({ menu: 'settings' }));
+    await sleep(200);
+    await page.evaluate(() => window.__heist.store.set({ menu: 'none' }));
+    await sleep(200);
+    calls = await ev();
+    const tail = calls.filter((c) => c.startsWith('gameplay')).slice(-2);
+    check('CrazyGames: menu open sends gameplayStop, closing it sends gameplayStart', tail[0] === 'gameplayStop' && tail[1] === 'gameplayStart', tail.join(', '));
+    check('CrazyGames: no ads requested while ads are flagged off', !calls.includes('requestAd'));
+    check('no page errors (CrazyGames)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
   await browser.close();
 } catch (e) {
   check('e2e run', false, String(e?.message ?? e));

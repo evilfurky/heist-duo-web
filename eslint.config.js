@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'reference', 'tools', 'public', 'supabase/functions'] },
+  { ignores: ['dist', 'dist-crazygames', 'node_modules', 'reference', 'tools', 'public', 'supabase/functions'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { files: ['scripts/**/*.mjs', 'tests/**/*.mjs'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },

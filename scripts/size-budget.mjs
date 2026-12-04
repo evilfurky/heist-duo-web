@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const DIST = path.resolve('dist');
+const DIST = path.resolve(process.argv[2] ?? 'dist');
 const LIMITS = { totalBytes: 250 * 1024 * 1024, files: 1500, initialHard: 50 * 1024 * 1024, initialTarget: 20 * 1024 * 1024 };
 
 const manifest = fs.readFileSync('src/content/assets.manifest.ts', 'utf8');

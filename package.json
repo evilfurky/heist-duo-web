@@ -12,7 +12,8 @@
     "e2e": "node tests/e2e/run.mjs",
     "sim:balance": "tsx scripts/balance-sim.ts",
     "assets": "node tools/build-assets.mjs",
-    "backend:bundle": "node scripts/bundle-backend.mjs"
+    "backend:bundle": "node scripts/bundle-backend.mjs",
+    "build:crazygames": "tsc -p . && vite build --mode crazygames --outDir dist-crazygames && node scripts/size-budget.mjs dist-crazygames"
   },
   "license": "UNLICENSED",
   "dependencies": {

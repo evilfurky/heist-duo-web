@@ -328,7 +328,7 @@ export class Game {
         case 'deposit': if (e.player === me) { this.ui.toast(`Deposited ${money(e.amount)} in the bank`, 'cash'); this.audio.play('sfx.cash'); void this.platform.showMidgame('midgame_after_deposit'); } break;
         case 'withdraw': if (e.player === me) { this.ui.toast(`Withdrew ${money(e.amount)}`, 'cash'); this.audio.play('sfx.cash', 0.6); } break;
         case 'collect': if (e.player === me) { this.ui.toast(`Collected ${money(e.amount)} from your vault`, 'cash'); this.audio.play('sfx.cash'); } break;
-        case 'upgrade': if (e.player === me) { this.ui.toast(`Shop upgraded to Level ${e.level}!`, 'good'); this.audio.play('sfx.upgrade'); } break;
+        case 'upgrade': if (e.player === me) { this.ui.toast(`Shop upgraded to Level ${e.level}!`, 'good'); this.audio.play('sfx.upgrade'); if (e.level >= 5) this.platform.happytime(); } break;
         case 'business': if (e.player === me) { this.ui.toast('Business type changed', 'good'); this.audio.play('sfx.upgrade'); } break;
         case 'quest': if (e.player === me) { this.ui.toast(`Quest done: ${e.text} (+${money(e.reward)})`, 'good'); this.audio.play('sfx.quest'); } break;
         case 'purchase': if (e.player === me) { this.audio.play('sfx.cash', 0.5); } break;

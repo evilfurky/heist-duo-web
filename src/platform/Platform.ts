@@ -8,6 +8,8 @@ export interface PlatformUser {
   isGuest: boolean;
   /** Platform token the backend verifies (CrazyGames user token). */
   token?: string;
+  /** Local guest id, so guest progress can merge into the platform account on first login. */
+  guestId?: string;
 }
 
 export interface PlatformSettings {
@@ -49,7 +51,13 @@ export interface Platform {
   showMidgame(placement: AdPlacement): Promise<void>;
   inviteLink(params: Record<string, string>): string;
   getInviteParam(key: string): string | null;
-  updateRoom(info: RoomInfo): void;
+  /** Tells the platform which room the player is in, so friends can join (CrazyGames Update Room). */
+  updateRoom(info: Partial<RoomInfo>): void;
+  leftRoom(): void;
+  /** Invite params when a friend accepts an invite while the game is already running. */
+  onJoinRoom(cb: (params: Record<string, string>) => void): () => void;
+  /** Short celebration for big moments only (e.g. a shop level-up). */
+  happytime(): void;
   isInstantMultiplayer(): boolean;
   getSettings(): PlatformSettings;
   onSettingsChange(cb: (s: PlatformSettings) => void): () => void;

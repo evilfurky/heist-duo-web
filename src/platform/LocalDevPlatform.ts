@@ -54,7 +54,10 @@ export class LocalDevPlatform implements Platform {
   }
 
   getInviteParam(key: string): string | null { return this.params.get(key); }
-  updateRoom(_info: RoomInfo): void { /* local only */ }
+  updateRoom(_info: Partial<RoomInfo>): void { /* local only */ }
+  leftRoom(): void { /* local only */ }
+  onJoinRoom(_cb: (params: Record<string, string>) => void): () => void { return () => undefined; }
+  happytime(): void { /* local only */ }
   isInstantMultiplayer(): boolean { return this.params.get('instantMultiplayer') === 'true'; }
   getSettings(): PlatformSettings { return { ...this.settings }; }
 
