@@ -30,7 +30,14 @@ export class BroadcastChannelTransport implements Transport {
     if (typeof addEventListener === 'function') addEventListener('pagehide', () => this.close());
   }
 
-  async connect(): Promise<void> {
+  private connecting: Promise<void> | null = null;
+
+  /** Safe to call more than once: later calls return the first connection attempt. */
+  connect(): Promise<void> {
+    return (this.connecting ??= this.doConnect());
+  }
+
+  private async doConnect(): Promise<void> {
     this.post({ kind: 'host?', from: this.localId });
     await new Promise((r) => setTimeout(r, HOST_PROBE_MS));
     if (!this.host) {

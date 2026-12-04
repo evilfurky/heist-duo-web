@@ -64,3 +64,15 @@ export const CAMERA = {
   /** Visual recoil kick per shot (radians), before the shake setting. */
   recoilKick: 0.012,
 } as const;
+
+/** WebRTC networking (P7). */
+export const NET = {
+  /**
+   * ICE servers. Empty works for tabs on one machine and most home networks on the same LAN.
+   * Online play needs STUN, and TURN for strict NATs; those come with the online backend setup.
+   */
+  iceServers: [] as readonly { urls: string | string[]; username?: string; credential?: string }[],
+  connectTimeoutMs: 10000,
+  /** Unreliable sends are skipped while more than this many bytes wait in the channel buffer. */
+  maxUnreliableBuffer: 64 * 1024,
+} as const;

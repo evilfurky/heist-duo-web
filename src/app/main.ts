@@ -5,6 +5,8 @@ import type { Backend, RobberyRecord } from '../backend/Backend';
 import { LocalMockBackend, LocalStorageStore } from '../backend/LocalMockBackend';
 import { InputManager } from '../input/InputManager';
 import { BroadcastChannelTransport } from '../net/BroadcastChannelTransport';
+import { BroadcastChannelSignaling } from '../net/Signaling';
+import { WebRtcTransport } from '../net/WebRtcTransport';
 import { GameClient } from '../net/GameClient';
 import { GameHost } from '../net/GameHost';
 import { LoopbackTransport } from '../net/LoopbackTransport';
@@ -65,17 +67,20 @@ async function boot(): Promise<void> {
   let clientTransport: Transport;
   const hostTransports: Transport[] = [];
   let roomLabel = 'Solo room · bots fill empty duos';
+  // ?net=webrtc runs the same two-tab co-op over real WebRTC data channels (P7) instead of
+  // BroadcastChannel; signaling still goes through a BroadcastChannel until the online backend exists.
+  const useRtc = params.get('net') === 'webrtc';
   if (coopRoom) {
-    const bc = new BroadcastChannelTransport(coopRoom);
+    const bc: Transport = useRtc ? new WebRtcTransport(new BroadcastChannelSignaling(coopRoom)) : new BroadcastChannelTransport(coopRoom);
     await bc.connect();
     if (bc.isHost()) {
       const [lh, lc] = LoopbackTransport.pair();
       hostTransports.push(lh, bc);
       clientTransport = lc;
-      roomLabel = `Co-op room ${coopRoom} · you are the host`;
+      roomLabel = `Co-op room ${coopRoom}${useRtc ? ' (WebRTC)' : ''} · you are the host`;
     } else {
       clientTransport = bc;
-      roomLabel = `Co-op room ${coopRoom} · joined`;
+      roomLabel = `Co-op room ${coopRoom}${useRtc ? ' (WebRTC)' : ''} · joined`;
     }
   } else {
     const [lh, lc] = LoopbackTransport.pair();
@@ -131,6 +136,7 @@ async function boot(): Promise<void> {
   coopUrl.searchParams.set('coop', coopId);
   coopUrl.searchParams.set('profile', 'p2');
   coopUrl.searchParams.set('name', 'Player2');
+  if (useRtc) coopUrl.searchParams.set('net', 'webrtc');
   store.set({ coopLink: coopUrl.toString(), roomLabel, isHost: !!host });
 
   actions = {

@@ -185,6 +185,33 @@ try {
     check('co-op bandwidth (guest downstream)', true, `${(st.bytesIn / 1024).toFixed(0)} KB total`);
     await ctx.close();
   }
+  // 4. Two-tab co-op over real WebRTC data channels (P7; signaling via BroadcastChannel).
+  {
+    const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
+    const room = `rtc${Date.now() % 100000}`;
+    const a = await ctx.newPage();
+    await a.goto(`${BASE}?coop=${room}&net=webrtc&profile=r1&name=RtcHost`);
+    await waitGameplay(a);
+    const b = await ctx.newPage();
+    const errs = [];
+    b.on('pageerror', (e) => errs.push(e.message));
+    await b.goto(`${BASE}?coop=${room}&net=webrtc&profile=r2&name=RtcGuest`);
+    await waitGameplay(b);
+    await sleep(1000);
+    const info = await b.evaluate(() => { const h = window.__heist; const s = h.client.latest(); return { humans: s.players.filter((p) => !p.bot).length, isHost: !!h.host, transport: h.client['transport'].constructor.name }; });
+    check('WebRTC: second tab joins over a data channel', !info.isHost && info.humans === 2, JSON.stringify(info));
+    const g0 = await a.evaluate(() => { const g = window.__heist.client.latest().players.find((p) => p.name === 'RtcGuest'); return [g.x, g.z]; });
+    await b.bringToFront();
+    await b.keyboard.down('KeyW'); await sleep(1200); await b.keyboard.up('KeyW'); await sleep(400);
+    const g1 = await a.evaluate(() => { const g = window.__heist.client.latest().players.find((p) => p.name === 'RtcGuest'); return [g.x, g.z]; });
+    const gm = Math.hypot(g1[0] - g0[0], g1[1] - g0[1]);
+    check('WebRTC: host sees the guest move', gm > 2, `${gm.toFixed(1)} m`);
+    const st = await b.evaluate(() => window.__heist.client['transport'].stats());
+    const secs = await b.evaluate(() => performance.now() / 1000);
+    check('WebRTC: guest downstream bandwidth', true, `${(st.bytesIn / 1024 / secs).toFixed(1)} KB/s average`);
+    check('no page errors (WebRTC guest)', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
   await browser.close();
 } catch (e) {
   check('e2e run', false, String(e?.message ?? e));
