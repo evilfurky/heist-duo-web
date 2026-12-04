@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import type { WeaponId } from '../content/weapons';
 import type { ViewPlayer } from '../net/GameClient';
+import { mergeColored, type ColoredPart } from './merge';
 import { textSprite, updateTextSprite } from './textures';
+
+/** Name tags and health bars hide beyond this distance (allies' tags always show). */
+const LABEL_RANGE = 70;
 
 const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
 const HAIR = [0x2b1d14, 0x5a3825, 0xd8b46a, 0x111111, 0xa33b20];
@@ -17,9 +21,9 @@ const shared = {
   shoe: new THREE.BoxGeometry(0.2, 0.1, 0.3),
   bag: new THREE.SphereGeometry(0.32, 12, 10),
   weapon: new THREE.BoxGeometry(1, 1, 1),
-  eyeMat: new THREE.MeshBasicMaterial({ color: 0x15171c }),
-  pants: new THREE.MeshStandardMaterial({ color: 0x2d3340, roughness: 0.9 }),
-  shoeMat: new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.8 }),
+  cap: new THREE.SphereGeometry(0.285, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.2),
+  /** One material for every character; colours live in the merged geometry. */
+  figureMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
   gunMat: new THREE.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.5, metalness: 0.4 }),
   bagMat: new THREE.MeshStandardMaterial({ color: 0x3f8f3a, roughness: 0.9 }),
 };
@@ -46,44 +50,40 @@ export class CharacterView {
   private tagText = '';
   private weaponId: WeaponId | null = null;
   private deadT = 0;
+  private readonly ownGeometries: THREE.BufferGeometry[];
 
   constructor(id: number, duoColor: number, private readonly isLocal: boolean) {
-    const skin = new THREE.MeshStandardMaterial({ color: SKIN[id % SKIN.length], roughness: 0.8 });
-    const shirt = new THREE.MeshStandardMaterial({ color: duoColor, roughness: 0.75 });
-    const hair = new THREE.MeshStandardMaterial({ color: HAIR[(id * 3) % HAIR.length], roughness: 0.9 });
+    // Each moving part is one merged, vertex-coloured mesh: 6 draw calls per character instead of 13.
+    const skin = SKIN[id % SKIN.length]!;
+    const hair = HAIR[(id * 3) % HAIR.length]!;
+    const own: THREE.BufferGeometry[] = [];
+    const part = (parts: ColoredPart[]) => { const g = mergeColored(parts); own.push(g); return new THREE.Mesh(g, shared.figureMat); };
+    this.ownGeometries = own;
 
-    const torso = new THREE.Mesh(shared.torso, shirt);
-    torso.position.y = 1.12;
-    torso.scale.set(1, 1, 0.75);
-    this.head = new THREE.Mesh(shared.head, skin);
+    const torso = part([{ geo: shared.torso, color: duoColor, position: { x: 0, y: 1.12, z: 0 }, scale: { x: 1, y: 1, z: 0.75 } }]);
+    this.head = part([
+      { geo: shared.head, color: skin },
+      { geo: shared.cap, color: hair, position: { x: 0, y: 0.02, z: 0 }, rotation: new THREE.Euler(-0.25, 0, 0) },
+      { geo: shared.eye, color: 0x15171c, position: { x: 0.09, y: 0.03, z: 0.24 } },
+      { geo: shared.eye, color: 0x15171c, position: { x: -0.09, y: 0.03, z: 0.24 } },
+    ]);
     this.head.position.y = 1.62;
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.285, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), hair);
-    cap.position.y = 0.02;
-    cap.rotation.x = -0.25;
-    this.head.add(cap);
-    for (const s of [-1, 1]) {
-      const e = new THREE.Mesh(shared.eye, shared.eyeMat);
-      e.position.set(0.09 * s, 0.03, 0.24);
-      this.head.add(e);
-    }
     this.armL.position.set(0.36, 1.38, 0);
     this.armR.position.set(-0.36, 1.38, 0);
     for (const [arm, side] of [[this.armL, 1], [this.armR, -1]] as const) {
-      const a = new THREE.Mesh(shared.limb, shirt);
-      a.position.y = -0.3;
-      const h = new THREE.Mesh(shared.hand, skin);
-      h.position.y = -0.6;
-      arm.add(a, h);
+      arm.add(part([
+        { geo: shared.limb, color: duoColor, position: { x: 0, y: -0.3, z: 0 } },
+        { geo: shared.hand, color: skin, position: { x: 0, y: -0.6, z: 0 } },
+      ]));
       arm.rotation.z = 0.08 * side;
     }
     this.legL.position.set(0.15, 0.78, 0);
     this.legR.position.set(-0.15, 0.78, 0);
     for (const leg of [this.legL, this.legR]) {
-      const l = new THREE.Mesh(shared.leg, shared.pants);
-      l.position.y = -0.38;
-      const s = new THREE.Mesh(shared.shoe, shared.shoeMat);
-      s.position.set(0, -0.74, 0.05);
-      leg.add(l, s);
+      leg.add(part([
+        { geo: shared.leg, color: 0x2d3340, position: { x: 0, y: -0.38, z: 0 } },
+        { geo: shared.shoe, color: 0x1b1d22, position: { x: 0, y: -0.74, z: 0.05 } },
+      ]));
     }
     this.weapon = new THREE.Mesh(shared.weapon, shared.gunMat);
     this.weapon.visible = false;
@@ -124,8 +124,10 @@ export class CharacterView {
       this.tagText = label;
       updateTextSprite(this.tag, label, { width: 384, height: 64, color: '#fff', bg: `rgba(${(duoColor >> 16) & 255},${(duoColor >> 8) & 255},${duoColor & 255},0.82)`, radius: 24 });
     }
-    this.tag.visible = !this.isLocal && p.alive;
-    this.hpBar.visible = !this.isLocal && !ally && p.alive && p.hp < 100;
+    // Labels past readable range only cost draw calls.
+    const near = camera.position.distanceToSquared(this.root.position) < LABEL_RANGE * LABEL_RANGE;
+    this.tag.visible = !this.isLocal && p.alive && (near || ally);
+    this.hpBar.visible = !this.isLocal && !ally && p.alive && p.hp < 100 && near;
     this.hpBar.quaternion.copy(camera.quaternion);
     this.hpFill.scale.x = Math.max(0.001, p.hp / 100);
     this.hpFill.position.x = -0.44 * (1 - p.hp / 100);
@@ -178,6 +180,7 @@ export class CharacterView {
   }
 
   dispose(): void {
+    for (const g of this.ownGeometries) g.dispose();
     this.root.traverse((o) => {
       const m = o as THREE.Mesh | THREE.Sprite;
       if ((m as THREE.Sprite).isSprite) ((m as THREE.Sprite).material.map?.dispose());

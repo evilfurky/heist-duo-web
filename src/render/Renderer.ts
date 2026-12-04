@@ -19,6 +19,9 @@ const SKY = 0xbfe6ff;
 export interface RenderStats { drawCalls: number; triangles: number; geometries: number; textures: number }
 
 /** Three.js view of the game. Reads state only; never changes the simulation (§4.1). */
+/** Shop name signs hide beyond this distance (unreadable, and each is a draw call). */
+const SHOP_SIGN_RANGE = 110;
+
 export class Renderer {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(65, 1, 0.1, 900);
@@ -176,6 +179,7 @@ export class Renderer {
       const state = s.owner === this.localPlayerId ? 'mine' : s.ownerDuo === myDuo && myDuo >= 0 ? 'ally' : 'enemy';
       view.update(s, this.time, state, snap.duos[s.ownerDuo]?.color ?? 0x888888);
       view.beacon.visible = lotId === this.highlightLotId;
+      view.setSignVisible(this.camera.position.distanceToSquared(view.root.position) < SHOP_SIGN_RANGE * SHOP_SIGN_RANGE);
     }
   }
 

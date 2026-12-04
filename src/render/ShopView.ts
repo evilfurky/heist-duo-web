@@ -50,6 +50,8 @@ export class ShopView {
     this.root.add(this.beacon);
   }
 
+  setSignVisible(v: boolean): void { this.sign.visible = v; }
+
   update(s: NetShop, t: number, ownState: 'mine' | 'ally' | 'enemy', ownerColor: number): void {
     if (s.level !== this.level) void this.setLevel(s.level);
     const text = `${s.ownerName}  •  Lv ${s.level} ${BUSINESS_TYPES[s.business].name}${s.offline ? '  (away)' : ''}`;
