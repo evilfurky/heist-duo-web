@@ -3,7 +3,7 @@ import type { VehicleId } from '../content/vehicles';
 import type { WeaponId } from '../content/weapons';
 import type { Command, InputFrame, PlayerProfile, QuestState, SimEvent } from '../sim/types';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** Public, per-player data everyone receives. Positions quantized to centimetres. */
 export interface NetPlayer {
@@ -14,7 +14,7 @@ export interface NetPlayer {
   shopId: number; kills: number; deaths: number;
 }
 
-export interface NetVehicle { id: number; kind: VehicleId; owner: number; x: number; z: number; yaw: number; speed: number; hp: number; wrecked: boolean; seats: number[] }
+export interface NetVehicle { id: number; kind: VehicleId; owner: number; x: number; z: number; yaw: number; speed: number; slip: number; steer: number; hp: number; wrecked: boolean; seats: number[] }
 
 export interface NetShop {
   id: number; lotId: string; owner: number; ownerName: string; ownerDuo: number; offline: boolean;

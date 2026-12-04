@@ -2,14 +2,14 @@ import { WORLD } from '../../content/tuning';
 import { VEHICLE_RULES, VEHICLES, type VehicleId } from '../../content/vehicles';
 import { clamp } from '../math';
 import type { Sim } from '../Sim';
-import { EMPTY_INPUT, type PlayerId, type VehicleState } from '../types';
+import { BTN, EMPTY_INPUT, type PlayerId, type VehicleState } from '../types';
 
 const tmp = { x: 0, z: 0, nx: 0, nz: 0 };
 
 export function spawnVehicle(sim: Sim, kind: VehicleId, x: number, z: number, yaw: number, owner: PlayerId | null): VehicleState {
   const def = VEHICLES[kind];
   const v: VehicleState = {
-    id: sim.newVehicleId(), kind, owner, x, z, y: 0, px: x, pz: z, pyaw: yaw, yaw, speed: 0, steer: 0,
+    id: sim.newVehicleId(), kind, owner, x, z, y: 0, px: x, pz: z, pyaw: yaw, yaw, speed: 0, slip: 0, steer: 0,
     seats: new Array<PlayerId | null>(def.seats).fill(null), health: def.maxHealth, wreckedAt: 0,
   };
   sim.vehicles.set(v.id, v);
@@ -45,15 +45,31 @@ export function stepVehicles(sim: Sim, dt: number): void {
     v.speed -= v.speed * def.drag * dt * (Math.abs(v.speed) / def.maxSpeed);
     v.speed = clamp(v.speed, -def.reverseSpeed, def.maxSpeed);
 
+    const handbrake = (input.buttons & BTN.jump) !== 0 && driver !== undefined;
+    if (handbrake) v.speed -= v.speed * VEHICLE_RULES.handbrakeDrag * dt;
+
     v.steer += (steer - v.steer) * Math.min(1, 10 * dt);
     const grip = clamp(Math.abs(v.speed) / 6, 0, 1) * (1 - 0.35 * clamp(Math.abs(v.speed) / def.maxSpeed, 0, 1));
+    const turnBoost = handbrake ? VEHICLE_RULES.handbrakeTurnBoost : 1;
     // Steering right (positive) turns clockwise seen from above: yaw decreases (right = -X at yaw 0).
-    v.yaw -= v.steer * def.turnRate * grip * Math.sign(v.speed) * dt;
+    const oldYaw = v.yaw;
+    v.yaw -= v.steer * def.turnRate * grip * turnBoost * Math.sign(v.speed) * dt;
 
+    // Keep the car's velocity through the turn, then re-split it along the new heading. The sideways
+    // part bleeds off by tyre grip: high grip normally, low with the handbrake, which makes it drift.
+    const vx = Math.sin(oldYaw) * v.speed - Math.cos(oldYaw) * v.slip;
+    const vz = Math.cos(oldYaw) * v.speed + Math.sin(oldYaw) * v.slip;
     const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+    const rx = -fz, rz = fx;
+    v.speed = vx * fx + vz * fz;
+    v.slip = vx * rx + vz * rz;
+    const lateralGrip = handbrake ? VEHICLE_RULES.driftGrip : VEHICLE_RULES.tyreGrip;
+    v.slip *= Math.exp(-lateralGrip * dt);
+    if (Math.abs(v.slip) < 0.01) v.slip = 0;
+
     const ox = v.x, oz = v.z;
-    v.x += fx * v.speed * dt;
-    v.z += fz * v.speed * dt;
+    v.x += (fx * v.speed + rx * v.slip) * dt;
+    v.z += (fz * v.speed + rz * v.slip) * dt;
     collideStatic(sim, v);
     const r = Math.hypot(v.x, v.z);
     if (r > WORLD.playableRadius) { v.x *= WORLD.playableRadius / r; v.z *= WORLD.playableRadius / r; v.speed *= 0.5; }
@@ -99,9 +115,11 @@ function collideStatic(sim: Sim, v: VehicleState): void {
       if (into < -0.5) {
         const impact = Math.abs(v.speed);
         v.speed = -v.speed * VEHICLE_RULES.collisionRestitution;
+        v.slip *= 0.3;
         if (impact > 15) v.health -= (impact - 15) * 4;
       } else {
         v.speed *= 0.96;
+        v.slip *= 0.6;
       }
     }
   }

@@ -177,7 +177,7 @@ export class Game {
 
   private promptFor(snap: Snapshot, me: Snapshot['players'][number]): string | null {
     if (!me.alive) return null;
-    if (me.veh >= 0) return me.seat === 0 ? 'E: exit car · W/S drive · A/D steer' : 'E: exit car · you can shoot from the passenger seat';
+    if (me.veh >= 0) return me.seat === 0 ? 'E: exit car · W/S drive · A/D steer · Space handbrake' : 'E: exit car · you can shoot from the passenger seat';
     for (const v of snap.vehicles) {
       if (v.wrecked) continue;
       const d = Math.hypot(v.x - me.x, v.z - me.z);

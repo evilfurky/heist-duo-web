@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CAMERA } from '../content/tuning';
-import { clamp } from '../sim/math';
+import { clamp, wrapAngle } from '../sim/math';
 import { rayBox, type Collider, type CollisionWorld } from '../sim/world';
 
 const RAY_OFFSETS: [number, number][] = [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]];
@@ -14,6 +14,7 @@ export class CameraRig {
   private current = new THREE.Vector3();
   private initialized = false;
   private activeVolumes: Collider[] = [];
+  private sinceManual = 99;
   shakeScale = 1;
   /** How far the camera ended up from its pivot this frame (short when walls push it in). */
   actualDistance = 0;
@@ -21,6 +22,7 @@ export class CameraRig {
   constructor(readonly camera: THREE.PerspectiveCamera, private readonly world: CollisionWorld) {}
 
   rotate(dx: number, dy: number): void {
+    if (dx !== 0 || dy !== 0) this.sinceManual = 0;
     this.yaw -= dx;
     this.pitch = clamp(this.pitch - dy, CAMERA.minPitch, CAMERA.maxPitch);
   }
@@ -29,7 +31,15 @@ export class CameraRig {
     this.shakeAmp = Math.min(0.6, this.shakeAmp + amount * this.shakeScale);
   }
 
-  update(target: THREE.Vector3, dt: number, inVehicle: boolean): void {
+  update(target: THREE.Vector3, dt: number, car: { yaw: number; speed: number } | null): void {
+    const inVehicle = car !== null;
+    this.sinceManual += dt;
+    // While driving, swing back behind the car once the player stops turning the camera.
+    if (car && car.speed > CAMERA.autoFollowMinSpeed && this.sinceManual > CAMERA.autoFollowDelay) {
+      const k = 1 - Math.pow(1 - CAMERA.autoFollowRate, dt);
+      this.yaw += wrapAngle(car.yaw - this.yaw) * k;
+      this.pitch += (CAMERA.vehiclePitch - this.pitch) * k;
+    }
     const dist = inVehicle ? CAMERA.vehicleDistance : this.distance;
     const pivot = new THREE.Vector3(target.x, target.y + CAMERA.height + (inVehicle ? 0.8 : 0), target.z);
     const cp = Math.cos(this.pitch);

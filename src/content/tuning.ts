@@ -52,4 +52,10 @@ export const CAMERA = {
   cameraRadius: 0.4,
   /** Hide your own character when the camera is pushed closer than this. */
   hideSelfDistance: 1.4,
+  /** Driving: the camera swings back behind the car after this many seconds without mouse/touch look. */
+  autoFollowDelay: 0.9,
+  autoFollowMinSpeed: 3,
+  /** Fraction of the remaining angle closed per second. */
+  autoFollowRate: 0.92,
+  vehiclePitch: -0.22,
 } as const;

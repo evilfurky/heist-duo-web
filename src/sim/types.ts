@@ -146,6 +146,8 @@ export interface VehicleState {
   px: number; pz: number; pyaw: number;
   yaw: number;
   speed: number;
+  /** Sideways speed (m/s, + = to the car's right). Non-zero while sliding or drifting. */
+  slip: number;
   steer: number;
   seats: (PlayerId | null)[];
   health: number;

@@ -138,7 +138,7 @@ export class GameHost {
         hp: Math.ceil(p.health), alive: p.alive, veh: p.vehicle ?? -1, seat: p.seat, weapon: p.weapons[p.equipped] ?? null, bag: Math.floor(p.bag),
         reloading: p.reloadUntil > 0, protected: s.time < p.spawnProtectUntil, moving: q(Math.hypot(p.vx, p.vz)), shopId: p.shopId, kills: p.kills, deaths: p.deaths,
       })),
-      vehicles: [...s.vehicles.values()].map((v) => ({ id: v.id, kind: v.kind, owner: v.owner ?? -1, x: q(v.x), z: q(v.z), yaw: qa(v.yaw), speed: q(v.speed), hp: Math.ceil(v.health), wrecked: v.wreckedAt > 0, seats: v.seats.map((x) => x ?? -1) })),
+      vehicles: [...s.vehicles.values()].map((v) => ({ id: v.id, kind: v.kind, owner: v.owner ?? -1, x: q(v.x), z: q(v.z), yaw: qa(v.yaw), speed: q(v.speed), slip: q(v.slip), steer: qa(v.steer), hp: Math.ceil(v.health), wrecked: v.wreckedAt > 0, seats: v.seats.map((x) => x ?? -1) })),
       shops: s.shops.map((sh) => ({
         id: sh.id, lotId: sh.lotId, owner: sh.owner ?? -1, ownerName: sh.ownerName, ownerDuo: sh.ownerDuo ?? -1, offline: sh.offline, level: sh.level,
         business: sh.business, vault: Math.floor(sh.vault), rob: qa(sh.robProgress), robber: sh.robber ?? -1, cooldown: Math.max(0, Math.ceil(sh.robbedUntil - s.time)),

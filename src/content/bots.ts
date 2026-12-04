@@ -11,6 +11,8 @@ export const BOT_RULES = {
   aggroRange: 28,
   /** Unprovoked bots only shoot enemies this close. */
   closeAggroRange: 9,
+  /** A bot following a human partner runs to their car and rides along when it is this close. */
+  rideAlongRange: 25,
   /** Bots will defend their own shop if an enemy is within this distance of it. */
   defendRange: 30,
   /** Aim error in radians, scaled down by difficulty. */

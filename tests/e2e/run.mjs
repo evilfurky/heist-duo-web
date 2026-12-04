@@ -81,6 +81,38 @@ try {
     await ctx.close();
   }
 
+  // 1b. Driving: enter with E, drive, handbrake drift leaves skid marks.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${BASE}?profile=drive${Date.now() % 100000}`);
+    await waitGameplay(page);
+    await page.evaluate(() => {
+      const h = window.__heist; const sim = h.host.sim; const me = sim.players.get(h.client.playerId);
+      const car = sim.vehicles.get(me.activeVehicle);
+      car.x = car.px = -70; car.z = car.pz = 30; car.yaw = car.pyaw = Math.PI / 2; car.speed = 0;
+      me.x = -70; me.z = 32; me.y = 0;
+    });
+    await sleep(300);
+    await page.keyboard.press('KeyE');
+    await sleep(300);
+    const seated = await page.evaluate(() => { const h = window.__heist; return h.host.sim.players.get(h.client.playerId).seat; });
+    check('E enters your car as the driver', seated === 0, `seat ${seated}`);
+    await page.keyboard.down('KeyW');
+    await sleep(1800);
+    await page.keyboard.down('KeyD');
+    await page.keyboard.down('Space');
+    let maxSlip = 0;
+    for (let i = 0; i < 8; i++) { await sleep(100); maxSlip = Math.max(maxSlip, await page.evaluate(() => { const h = window.__heist; const me = h.host.sim.players.get(h.client.playerId); return Math.abs(h.host.sim.vehicles.get(me.vehicle).slip); })); }
+    await page.screenshot({ path: 'test-results/drift.png' });
+    await page.keyboard.up('Space'); await page.keyboard.up('KeyD'); await page.keyboard.up('KeyW');
+    check('handbrake drift slides the car', maxSlip > 2, `max slip ${maxSlip.toFixed(1)} m/s`);
+    check('no page errors (driving)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
   // 2. Mobile emulation: touch controls from system info.
   {
     const ctx = await browser.newContext({ ...devices['Pixel 7'] });

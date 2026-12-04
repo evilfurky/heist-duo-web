@@ -72,7 +72,7 @@ export function TouchControls({ actions, inVehicle }: { actions: UiActions; inVe
       </div>
       <div class="tbuttons">
         {hold('fire', '🔫', 'fire')}
-        {tap('jump', '⤒', 'jump')}
+        {inVehicle ? hold('jump', 'DRIFT', 'jump') : tap('jump', '⤒', 'jump')}
         {tap('interact', inVehicle ? 'EXIT' : 'CAR', 'interact')}
         {tap('reload', 'R', 'reload')}
         {tap('withdraw', '$', 'withdraw')}

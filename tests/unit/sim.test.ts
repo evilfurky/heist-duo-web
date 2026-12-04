@@ -259,6 +259,63 @@ describe('vehicles', () => {
 });
 
 describe('rooms', () => {
+  it('a quick E tap is not lost when two input frames arrive in one tick', () => {
+    const sim = makeSim();
+    const a = sim.addPlayer({ accountId: 'a', name: 'A' });
+    const car = sim.vehicles.get(a.activeVehicle!)!;
+    place(a, car.x + 2, car.z);
+    sim.step();
+    hold(sim, a, { buttons: BTN.interact });
+    hold(sim, a, {}); // released before the host ticked
+    sim.step();
+    expect(a.vehicle).toBe(car.id);
+  });
+
+  it('handbrake makes the car slide sideways and turn tighter', () => {
+    const drive = (handbrake: boolean) => {
+      const sim = makeSim();
+      const a = sim.addPlayer({ accountId: 'a', name: 'A' });
+      const car = sim.vehicles.get(a.activeVehicle!)!;
+      // Open stretch of road at z = 30, heading +X.
+      car.x = car.px = -70; car.z = car.pz = 30; car.yaw = car.pyaw = Math.PI / 2; car.speed = 22; car.slip = 0;
+      place(a, car.x, car.z + 2);
+      hold(sim, a, { buttons: BTN.interact });
+      sim.step();
+      expect(car.seats[0]).toBe(a.id);
+      let maxSlip = 0;
+      const yaw0 = car.yaw;
+      hold(sim, a, { forward: 1, right: 1, buttons: handbrake ? BTN.jump : 0 });
+      run(sim, 0.8, () => { maxSlip = Math.max(maxSlip, Math.abs(car.slip)); });
+      return { maxSlip, turned: Math.abs(car.yaw - yaw0) };
+    };
+    const grip = drive(false);
+    const drift = drive(true);
+    expect(drift.maxSlip).toBeGreaterThan(3);
+    expect(drift.maxSlip).toBeGreaterThan(grip.maxSlip * 2);
+    expect(drift.turned).toBeGreaterThan(grip.turned);
+  });
+
+  it('a bot partner rides along as passenger and gets out with you', () => {
+    const sim = makeSim(true);
+    const a = sim.addPlayer({ accountId: 'a', name: 'A' });
+    const bot = [...sim.players.values()].find((p) => p.isBot && p.duo === a.duo)!;
+    expect(bot).toBeDefined();
+    const car = sim.vehicles.get(a.activeVehicle!)!;
+    place(a, car.x + 2, car.z);
+    place(bot, car.x - 6, car.z);
+    hold(sim, a, { buttons: BTN.interact });
+    sim.step();
+    hold(sim, a, {});
+    expect(car.seats[0]).toBe(a.id);
+    run(sim, 3);
+    expect(bot.vehicle).toBe(car.id);
+    hold(sim, a, { buttons: BTN.interact });
+    sim.step();
+    hold(sim, a, {});
+    run(sim, 1);
+    expect(bot.vehicle).toBeNull();
+  });
+
   it('fills empty duo slots with bots and replaces a bot when a human joins', () => {
     const sim = makeSim(true);
     sim.addPlayer({ accountId: 'a', name: 'A' });

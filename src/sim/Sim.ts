@@ -15,7 +15,7 @@ import { rollQuests, stepQuests } from './systems/quests';
 import { spawnVehicle, stepVehicles } from './systems/vehicles';
 import { BotBrain } from './systems/bots';
 import {
-  EMPTY_INPUT, type Command, type DroppedBag, type DuoId, type DuoState, type InputFrame, type PlayerId, type PlayerProfile,
+  BTN, EMPTY_INPUT, type Command, type DroppedBag, type DuoId, type DuoState, type InputFrame, type PlayerId, type PlayerProfile,
   type PlayerState, type ShopState, type SimEvent, type VehicleState,
 } from './types';
 import { defaultWorld, type CollisionWorld } from './world';
@@ -37,6 +37,9 @@ export interface SimOptions {
   /** Fill empty duo slots with bots (§4.2). */
   bots?: boolean;
 }
+
+/** Edge-triggered buttons that must survive input frames being coalesced between ticks. */
+const ONE_SHOT_BUTTONS = BTN.interact | BTN.withdraw | BTN.reload | BTN.jump;
 
 export interface JoinSpec {
   accountId: string;
@@ -73,6 +76,8 @@ export class Sim {
   /** Events produced since the last drain. */
   events: SimEvent[] = [];
   readonly inputs = new Map<PlayerId, InputFrame>();
+  /** Players whose current input frame has been through at least one tick. */
+  private readonly inputSeen = new Set<PlayerId>();
   readonly brains = new Map<PlayerId, BotBrain>();
   private readonly commandQueue: { player: PlayerId; cmd: Command }[] = [];
   private nextPlayerId = 1;
@@ -290,7 +295,12 @@ export class Sim {
   setInput(id: PlayerId, input: InputFrame): void {
     const p = this.players.get(id);
     if (!p) return;
-    this.inputs.set(id, input);
+    // Several input frames can arrive between two ticks; only the newest is kept, so carry over
+    // one-shot presses from a frame the sim never saw. Otherwise a quick E tap can be lost.
+    const prev = this.inputs.get(id);
+    const carried = prev && !this.inputSeen.has(id) ? prev.buttons & ONE_SHOT_BUTTONS : 0;
+    this.inputs.set(id, carried ? { ...input, buttons: input.buttons | carried } : input);
+    this.inputSeen.delete(id);
     p.lastInputSeq = input.seq;
   }
 
@@ -363,6 +373,7 @@ export class Sim {
 
     for (const p of this.players.values()) {
       p.lastButtons = this.inputs.get(p.id)?.buttons ?? 0;
+      this.inputSeen.add(p.id);
     }
     this.time += dt;
     this.tick++;

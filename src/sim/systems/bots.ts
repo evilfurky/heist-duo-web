@@ -2,7 +2,7 @@ import { BOT_RULES } from '../../content/bots';
 import { ECONOMY } from '../../content/economy';
 import { MAX_SHOP_LEVEL, shopLevel } from '../../content/shopLevels';
 import { CHARACTER } from '../../content/tuning';
-import { VEHICLES } from '../../content/vehicles';
+import { VEHICLE_RULES, VEHICLES } from '../../content/vehicles';
 import { WEAPONS } from '../../content/weapons';
 import { Rng, clamp, dist, wrapAngle } from '../math';
 import type { Sim } from '../Sim';
@@ -203,6 +203,7 @@ export class BotBrain {
   // ------------------------------------------------------------------ movement
 
   private navigate(sim: Sim, p: PlayerState, input: InputFrame, dt: number): void {
+    if (this.goal.kind === 'follow' && this.rideWithLeader(sim, p, this.goal.leader, input)) return;
     const wp = this.path[0];
     const inVehicle = p.vehicle !== null ? sim.vehicles.get(p.vehicle) : undefined;
     if (!wp) {
@@ -264,6 +265,28 @@ export class BotBrain {
   }
 
   private interactLatch = false;
+  /**
+   * Following a human partner: hop in as a passenger when they drive off nearby, stay seated while
+   * they drive, and get out when they do. Returns true when it handled this tick's movement.
+   */
+  private rideWithLeader(sim: Sim, p: PlayerState, leaderId: PlayerId, input: InputFrame): boolean {
+    const leader = sim.players.get(leaderId);
+    if (!leader) return false;
+    const leaderCar = leader.vehicle !== null ? sim.vehicles.get(leader.vehicle) : undefined;
+    if (p.vehicle !== null) {
+      // Seated: stay while the leader is in the same car, otherwise get out.
+      if (!leaderCar || leaderCar.id !== p.vehicle) this.toggleInteract(p, input);
+      else this.interactLatch = false;
+      return true;
+    }
+    if (!leaderCar || leaderCar.wreckedAt > 0 || !leaderCar.seats.includes(null)) return false;
+    const d = dist(p.x, p.z, leaderCar.x, leaderCar.z);
+    if (d > BOT_RULES.rideAlongRange) return false;
+    if (d < VEHICLE_RULES.enterRadius + VEHICLES[leaderCar.kind].length / 2 - 0.5) this.toggleInteract(p, input);
+    else this.walkTowards(p, leaderCar.x, leaderCar.z, input, true);
+    return true;
+  }
+
   private toggleInteract(_p: PlayerState, input: InputFrame): void {
     // Alternate pressed/released so the edge-triggered interact fires.
     this.interactLatch = !this.interactLatch;

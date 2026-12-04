@@ -6,6 +6,7 @@ import type { SimEvent } from '../sim/types';
 import type { CollisionWorld } from '../sim/world';
 import { CameraRig } from './CameraRig';
 import { CharacterView } from './CharacterView';
+import { SkidMarks } from './SkidMarks';
 import { Effects } from './Effects';
 import { ModelLibrary } from './ModelLibrary';
 import { ShopView } from './ShopView';
@@ -25,6 +26,7 @@ export class Renderer {
   readonly rig: CameraRig;
   readonly models = new ModelLibrary();
   readonly effects = new Effects();
+  readonly skids = new SkidMarks();
   private world: WorldBuilder;
   private readonly sun = new THREE.DirectionalLight(0xfff4e0, 2.3);
   private readonly hemi = new THREE.HemisphereLight(0xcfe9ff, 0x6f8f5a, 1.15);
@@ -49,7 +51,7 @@ export class Renderer {
     this.rig = new CameraRig(this.camera, collision);
     this.sun.position.set(60, 120, 40);
     this.sun.castShadow = true;
-    this.scene.add(this.sun, this.sun.target, this.hemi, this.effects.root);
+    this.scene.add(this.sun, this.sun.target, this.hemi, this.effects.root, this.skids.root);
     this.world = new WorldBuilder(this.models, this.quality);
     this.applyQuality();
     this.world.build();
@@ -83,6 +85,7 @@ export class Renderer {
     (this.sun.shadow as { map: THREE.WebGLRenderTarget | null }).map = null;
     this.scene.fog = new THREE.Fog(SKY, q.fogFar * 0.35, q.fogFar);
     this.camera.far = q.drawDistance;
+    this.skids.puffsEnabled = q.tier !== 'low';
     this.camera.updateProjectionMatrix();
     this.resize();
   }
@@ -143,7 +146,7 @@ export class Renderer {
         this.cars.set(v.id, cv);
         this.scene.add(cv.root);
       }
-      cv.update(v, dt);
+      cv.update(v, dt, this.skids);
     }
     for (const [id, cv] of this.cars) if (!seenV.has(id)) { this.scene.remove(cv.root); this.cars.delete(id); }
 
@@ -154,12 +157,13 @@ export class Renderer {
     if (me) {
       const car = me.veh >= 0 ? view.vehicles.find((v) => v.id === me.veh) : undefined;
       const target = new THREE.Vector3(car ? car.x : me.x, car ? 0.4 : me.y, car ? car.z : me.z);
-      this.rig.update(target, dt, !!car);
+      this.rig.update(target, dt, car ? { yaw: car.yaw, speed: car.speed } : null);
       this.sun.position.set(target.x + 60, 120, target.z + 40);
       this.sun.target.position.copy(target);
     }
     this.world.update(this.time);
     this.effects.update(dt);
+    this.skids.update(dt);
     this.gl.render(this.scene, this.camera);
   }
 

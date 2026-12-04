@@ -40,6 +40,12 @@ export const VEHICLE_RULES = {
   ramDamagePerMps: 3,
   ramMinSpeed: 7,
   collisionRestitution: 0.25,
+  /** Sideways tyre grip (per second). High = planted; the handbrake swaps in driftGrip to slide. */
+  tyreGrip: 9,
+  driftGrip: 1.4,
+  /** Handbrake (Space while driving): extra turn rate and a gentle slowdown. */
+  handbrakeTurnBoost: 1.5,
+  handbrakeDrag: 0.45,
   exitOffset: 1.6,
   callCarDistance: 6,
   respawnSeconds: 20,
