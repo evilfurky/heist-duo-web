@@ -16,6 +16,12 @@ export const TUTORIAL_STEPS = [
   'Cash banked! Press B to open Business Management and upgrade your shop.',
 ] as const;
 
+/** Touch wording for the steps that mention keys. */
+const TOUCH_STEPS: Partial<Record<number, string>> = {
+  0: 'Welcome to Heist Duo! Drag on the right to look and use the left stick to move.',
+  4: 'Cash banked! Tap B to open Business Management and upgrade your shop.',
+};
+
 const DONE = TUTORIAL_STEPS.length;
 
 export class Tutorial {
@@ -51,7 +57,7 @@ export class Tutorial {
     }
     if (this.step >= 1 && this.step <= 2 && self.bag > 0) this.advance(3);
     if (this.step === 3 && self.bag === 0 && self.bank > 0) this.advance(4);
-    this.ui.set({ tutorial: this.done ? null : TUTORIAL_STEPS[this.step] ?? null });
+    this.ui.set({ tutorial: this.done ? null : (this.ui.state.showTouch ? TOUCH_STEPS[this.step] : undefined) ?? TUTORIAL_STEPS[this.step] ?? null });
   }
 
   onEvents(events: SimEvent[]): void {

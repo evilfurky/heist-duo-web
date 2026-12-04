@@ -45,7 +45,7 @@ export function Hud({ store, actions }: { store: UiStore; actions: UiActions }) 
   const now = s.snap.time;
 
   return (
-    <div class="hud">
+    <div class={`hud ${s.showTouch ? 'touch-on' : ''}`}>
       <div class="top-right">
         <div class="money cash" title="Cash (wallet)"><b>CASH</b>{money(self.cash)}</div>
         <div class="money bank" title="Bank balance"><b>BANK</b>{money(self.bank)}</div>
@@ -81,7 +81,7 @@ export function Hud({ store, actions }: { store: UiStore; actions: UiActions }) 
       {s.showTouch && <TouchControls actions={actions} inVehicle={me.veh >= 0} />}
       {!s.showTouch && !s.pointerLocked && s.menu === 'none' && <div class="click-to-play" onClick={() => actions.resume()}><b>Click to play</b><span>WASD move · Mouse aim · LMB shoot · E car · B business · Esc menu</span></div>}
       <div class="corner-buttons">
-        <button class="btn small" onClick={() => actions.setMenu('business')}>Business <kbd>B</kbd></button>
+        {!s.showTouch && <button class="btn small" onClick={() => actions.setMenu('business')}>Business <kbd>B</kbd></button>}
         <button class="btn small" onClick={() => actions.setMenu('pause')}>Menu</button>
       </div>
       {s.menu !== 'none' && <Menus state={s} actions={actions} />}

@@ -127,3 +127,9 @@ kbd { background: rgba(255,255,255,.18); border-radius: 5px; padding: 0 .35em; f
 .kf { background: rgba(20, 24, 32, 0.72); border-radius: 8px; padding: 2px 10px; font-weight: 700; white-space: nowrap; }
 .kf .w { margin: 0 8px; color: #c9d1dc; font-weight: 600; font-size: 0.9em; }
 .kf.kill { background: rgba(52, 160, 90, 0.85); } .kf.death { background: rgba(200, 50, 50, 0.85); } .kf.ally { background: rgba(61, 139, 255, 0.75); }
+
+/* Touch layout: keep the health bar clear of the action buttons. */
+.hud.touch-on .health { left: calc(16px + var(--safe-l)); transform: none; bottom: calc(14px + var(--safe-b)); width: clamp(140px, 36vw, 220px); }
+.hud.touch-on .hotbar { left: auto; right: calc(16px + var(--safe-r)); transform: none; bottom: calc(14px + var(--safe-b)); }
+.hud.touch-on .corner-buttons { top: calc(96px + var(--safe-t)); bottom: auto; }
+.hud.touch-on .killfeed { top: calc(140px + var(--safe-t)); }
