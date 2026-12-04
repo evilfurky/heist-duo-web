@@ -72,9 +72,14 @@ export class BotBrain {
       if (!o.alive || o.duo === p.duo || sim.time < o.spawnProtectUntil) continue;
       const d = dist(p.x, p.z, o.x, o.z);
       // Engage when attacked, defending, carrying loot, robbing, or when an enemy gets very close.
+      const nearOwnShop = ownLot !== undefined && dist(o.x, o.z, ownLot.lot.x, ownLot.lot.z) < (own0?.robber !== null ? BOT_RULES.defendRange : BOT_RULES.lotGuardRange);
+      const robTarget = this.goal.kind === 'rob' ? sim.shops.find((x) => x.id === (this.goal as { shopId: number }).shopId) : undefined;
+      const robLot = robTarget ? sim.lotOf(robTarget) : undefined;
+      const atRobScene = robLot !== undefined && dist(p.x, p.z, robLot.lot.x, robLot.lot.z) < BOT_RULES.robSceneRange;
       const provoked = (p.lastHurtBy === o.id && sim.time - p.lastHurtAt < 8)
-        || (ownLot !== undefined && dist(o.x, o.z, ownLot.lot.x, ownLot.lot.z) < BOT_RULES.defendRange)
-        || o.bag > 0 || this.goal.kind === 'rob' || this.goal.kind === 'defend' || d < BOT_RULES.closeAggroRange;
+        || nearOwnShop
+        || (o.bag > 0 && d < BOT_RULES.bagChaseRange)
+        || atRobScene || this.goal.kind === 'defend' || d < BOT_RULES.closeAggroRange;
       if (!provoked) continue;
       if (d < best && sim.world.lineOfSight(p.x, p.y + CHARACTER.eyeHeight, p.z, o.x, o.y + 1.2, o.z)) {
         best = d;

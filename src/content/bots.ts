@@ -10,7 +10,13 @@ export const BOT_RULES = {
   /** Distance at which bots notice and engage enemies. */
   aggroRange: 28,
   /** Unprovoked bots only shoot enemies this close. */
-  closeAggroRange: 9,
+  closeAggroRange: 5,
+  /** Bots guard the area around their own shop even when nobody is robbing it. */
+  lotGuardRange: 12,
+  /** A bot on its way to rob only starts fights once it is this close to the target shop. */
+  robSceneRange: 22,
+  /** Bots chase enemies carrying a money bag within this distance. */
+  bagChaseRange: 20,
   /** A bot following a human partner runs to their car and rides along when it is this close. */
   rideAlongRange: 25,
   /** Bots will defend their own shop if an enemy is within this distance of it. */

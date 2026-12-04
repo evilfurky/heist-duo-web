@@ -224,6 +224,8 @@ describe('combat', () => {
     place(a, -30, 30); place(b, -28, 31);
     place(enemies[0]!, -30, 42); place(enemies[1]!, -28, 43);
     for (const p of [a, b, ...enemies]) { p.spawnProtectUntil = 0; p.ammo.pistol = 999; }
+    // Tougher bots so they live long enough to react (2 humans focus-fire one at a time).
+    for (const e of enemies) e.health = 300;
     let fire = false;
     let enemyShots = 0;
     let downs = 0;
