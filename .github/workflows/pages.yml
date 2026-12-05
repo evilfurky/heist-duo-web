@@ -29,6 +29,12 @@ jobs:
       - name: Edge Function bundle is up to date
         run: npm run backend:bundle && git diff --exit-code supabase/functions/_shared/game.js
       - run: npm run build
+      - name: CrazyGames release zip
+        run: npm run release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heist-duo-crazygames-zip
+          path: release/*.zip
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

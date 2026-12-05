@@ -1,6 +1,6 @@
 {
   "name": "heist-duo-web",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Heist Duo - HTML5 web version",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,8 @@
     "sim:balance": "tsx scripts/balance-sim.ts",
     "assets": "node tools/build-assets.mjs",
     "backend:bundle": "node scripts/bundle-backend.mjs",
-    "build:crazygames": "tsc -p . && vite build --mode crazygames --outDir dist-crazygames && node scripts/size-budget.mjs dist-crazygames"
+    "build:crazygames": "tsc -p . && vite build --mode crazygames --outDir dist-crazygames && node scripts/size-budget.mjs dist-crazygames",
+    "release": "npm run build:crazygames && tsx scripts/release.ts"
   },
   "license": "UNLICENSED",
   "dependencies": {
