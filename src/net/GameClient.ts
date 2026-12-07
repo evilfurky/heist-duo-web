@@ -35,6 +35,13 @@ export class GameClient {
   private readonly unsubs: (() => void)[] = [];
   /** Interpolation delay for remote entities (seconds). */
   interpDelay: number = SIM.interpDelay;
+  /**
+   * Smoothed estimate of (server time - local time) in seconds. Snapshots arrive at frame
+   * boundaries, up to one tick early or late, so using the newest arrival directly makes the
+   * render clock jitter by a whole tick. That is invisible at walking speed but makes fast cars
+   * judder. Averaging the offset gives a render clock that advances evenly every frame.
+   */
+  private clockOffset: number | null = null;
 
   constructor(private readonly transport: Transport, private readonly join: JoinInfo) {
     this.unsubs.push(
@@ -77,7 +84,11 @@ export class GameClient {
   private onSnapshot(s: Snapshot): void {
     const last = this.buffer.at(-1);
     if (last && s.tick <= last.snap.tick) return; // out of order (unreliable channel)
-    this.buffer.push({ snap: s, at: now() });
+    const at = now();
+    this.buffer.push({ snap: s, at });
+    const sample = s.time - at / 1000;
+    if (this.clockOffset === null || Math.abs(sample - this.clockOffset) > 0.25) this.clockOffset = sample;
+    else this.clockOffset += (sample - this.clockOffset) * 0.05;
     while (this.buffer.length > 30) this.buffer.shift();
     this.reconcile(s);
   }
@@ -132,7 +143,7 @@ export class GameClient {
   view(t = now()): ViewState | null {
     const last = this.buffer.at(-1);
     if (!last) return null;
-    const serverNow = last.snap.time + (t - last.at) / 1000;
+    const serverNow = this.clockOffset === null ? last.snap.time + (t - last.at) / 1000 : t / 1000 + this.clockOffset;
     const renderTime = serverNow - this.interpDelay;
     let a = this.buffer[0], b = last;
     for (let i = this.buffer.length - 1; i > 0; i--) {
